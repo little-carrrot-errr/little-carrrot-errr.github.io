@@ -1,0 +1,602 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    /* 王国之泪 · 普尔亚平板默认配色（TotK） */
+    --era-accent: #4fe3b5;
+    --era-accent-soft: rgba(79, 227, 181, 0.16);
+    --era-accent-glow: rgba(79, 227, 181, 0.52);
+    --era-secondary: #e8c468;
+    --era-gold-bright: #ffe465;
+    --era-panel-bg: rgba(16, 15, 13, 0.8);
+    --era-panel-deep: rgba(12, 11, 10, 0.88);
+    --era-border-tan: rgba(226, 222, 211, 0.34);
+    --era-border-bright: rgba(226, 222, 211, 0.68);
+    --era-text-primary: #e9e1d1;
+    --era-text-muted: rgba(233, 225, 209, 0.68);
+    --era-heart: #f1362f;
+    --era-stamina: #13ff59;
+  }
+
+  [data-era="botw"] {
+    /* 旷野之息 · 希卡之石配色（BotW） */
+    --era-accent: #3cd3fc;
+    --era-accent-soft: rgba(60, 211, 252, 0.16);
+    --era-accent-glow: rgba(79, 192, 255, 0.58);
+    --era-secondary: #fcc413;
+    --era-panel-bg: rgba(14, 16, 20, 0.82);
+    --era-panel-deep: rgba(10, 14, 22, 0.9);
+  }
+
+  [data-bloodmoon="true"] {
+    /* 血月降临 · 猩红瘴气全站主题覆盖 */
+    --era-accent: #ff3b5c;
+    --era-accent-soft: rgba(255, 59, 92, 0.24);
+    --era-accent-glow: rgba(255, 42, 74, 0.65);
+    --era-border-tan: rgba(255, 110, 132, 0.45);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Roboto', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+  }
+
+  body {
+    background-color: #181714;
+    color: var(--era-text-primary);
+    overflow-x: hidden;
+  }
+}
+
+.font-hyrule {
+  font-family: 'Cinzel', 'Noto Serif SC', Georgia, serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* 当大师剑光标启用时隐藏桌面端系统光标 */
+@media (pointer: fine) {
+  body.master-sword-active,
+  body.master-sword-active * {
+    cursor: none !important;
+  }
+}
+
+/* ================================================================
+   正宗 BotW / TotK 双层内嵌石板面板（zelda-hyrule-ui 核心灵魂）
+   - 暖炭黑半透明背景，4px 硬朗微倒角（绝非圆润 SaaS 玻璃）
+   - ::after 内缩 3px 暖象牙金细线 + 顶部流光细线
+   ================================================================ */
+.hyrule-panel {
+  position: relative;
+  background: var(--era-panel-bg);
+  border-radius: 4px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease;
+}
+
+.hyrule-panel::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid var(--era-border-tan);
+  border-radius: 2px;
+  pointer-events: none;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.hyrule-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--era-accent), transparent);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.hyrule-panel-hover:hover::after {
+  border-color: var(--era-border-bright);
+  box-shadow:
+    inset 0 0 8px 1px rgba(246, 231, 152, 0.25),
+    0 0 12px rgba(227, 227, 200, 0.22);
+}
+
+/* 选中态金色圣光（游戏内光标选中道具/按钮的标志性光效） */
+.hyrule-selected {
+  box-shadow:
+    inset 0 0 9px 2px rgba(246, 231, 152, 0.42),
+    0 0 16px 1px rgba(255, 228, 101, 0.36);
+}
+
+.hyrule-selected::after {
+  border-color: #ffe465 !important;
+}
+
+/* 佐纳乌/希卡四角呼吸折角选框 */
+.hyrule-corners {
+  position: relative;
+}
+
+.hyrule-corners > .hc-tl,
+.hyrule-corners > .hc-tr,
+.hyrule-corners > .hc-bl,
+.hyrule-corners > .hc-br {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  border-color: #ffe465;
+  animation: cornerPulse 1.5s ease-in-out infinite;
+}
+
+.hyrule-corners > .hc-tl { top: -2px; left: -2px; border-top: 2px solid; border-left: 2px solid; }
+.hyrule-corners > .hc-tr { top: -2px; right: -2px; border-top: 2px solid; border-right: 2px solid; }
+.hyrule-corners > .hc-bl { bottom: -2px; left: -2px; border-bottom: 2px solid; border-left: 2px solid; }
+.hyrule-corners > .hc-br { bottom: -2px; right: -2px; border-bottom: 2px solid; border-right: 2px solid; }
+
+/* 正宗 BotW / TotK 硬朗双层按钮 */
+.hyrule-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 4px;
+  background: rgba(16, 15, 13, 0.78);
+  color: #e9e1d1;
+  font-style: italic;
+  font-weight: 500;
+  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  backdrop-filter: blur(6px);
+}
+
+.hyrule-btn::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(226, 222, 211, 0.34);
+  border-radius: 2px;
+  pointer-events: none;
+  transition: all 0.22s ease;
+}
+
+.hyrule-btn:hover {
+  background: rgba(24, 22, 18, 0.9);
+  box-shadow:
+    inset 0 0 8px 2px rgba(246, 231, 152, 0.34),
+    0 0 14px rgba(233, 225, 209, 0.28);
+}
+
+.hyrule-btn:hover::after {
+  border-color: rgba(255, 228, 101, 0.85);
+}
+
+.hyrule-btn:active {
+  transform: scale(0.98);
+}
+
+.hyrule-btn-gold {
+  background: rgba(28, 23, 12, 0.88);
+  color: #fff6dc;
+  box-shadow: 0 0 14px rgba(252, 196, 19, 0.22);
+}
+
+.hyrule-btn-gold::after {
+  border-color: rgba(252, 196, 19, 0.72);
+}
+
+.hyrule-btn-accent {
+  background: rgba(10, 26, 24, 0.86);
+  color: #f3f7f4;
+  box-shadow: 0 0 16px var(--era-accent-soft);
+}
+
+.hyrule-btn-accent::after {
+  border-color: var(--era-accent);
+}
+
+/* 迷你标签芯片 */
+.hyrule-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 3px;
+  background: rgba(14, 13, 11, 0.76);
+  border: 1px solid rgba(226, 222, 211, 0.3);
+  backdrop-filter: blur(6px);
+}
+
+/* Switch 手柄按键提示圆标 */
+.hyrule-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e9e1d1;
+  color: #161512;
+  font-style: normal;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* 经典海拉鲁半透明胶囊 NPC 对话框 */
+.hyrule-dialog {
+  position: relative;
+  background: radial-gradient(ellipse at center, rgba(14, 13, 11, 0.88) 0%, rgba(10, 10, 9, 0.78) 72%, rgba(10, 10, 9, 0.58) 100%);
+  border: 1px solid rgba(226, 222, 211, 0.26);
+  border-radius: 28px;
+  box-shadow: 0 16px 46px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(10px);
+}
+
+/* 普尔亚平板 / 希卡之石微扫描线 + 佐纳乌几何纹底 */
+.purah-screen-grid {
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(233, 225, 209, 0.025) 0px,
+      rgba(233, 225, 209, 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(circle at 50% 0%, var(--era-accent-soft), transparent 62%);
+}
+
+/* 塞尔达装饰分割线 */
+.hyrule-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(226, 222, 211, 0.45) 20%, var(--era-accent) 50%, rgba(226, 222, 211, 0.45) 80%, transparent);
+}
+
+/* 兼容保留少量动画 */
+@keyframes cornerPulse {
+  0%, 100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes dialogBlink {
+  0%, 49% { opacity: 1; transform: translateY(0); }
+  50%, 100% { opacity: 0.25; transform: translateY(2px); }
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-9px); }
+}
+
+@keyframes leafWiggle {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes sensorRipple {
+  0% { transform: scale(0.75); opacity: 0.9; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+
+.animate-dialog-blink {
+  animation: dialogBlink 1.15s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: floatSlow 6s ease-in-out infinite;
+}
+
+.animate-leaf-wiggle {
+  animation: leafWiggle 2.8s ease-in-out infinite;
+}
+
+.animate-sensor-ripple {
+  animation: sensorRipple 1.6s ease-out infinite;
+}
+
+/* 空岛跳崖俯冲速度线（径向风流） */
+.dive-speedlines {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 255, 255, 0) 4deg,
+    rgba(255, 249, 224, 0.32) 4.4deg,
+    rgba(79, 227, 181, 0.24) 4.9deg,
+    rgba(255, 255, 255, 0) 5.5deg
+  );
+  -webkit-mask-image: radial-gradient(circle at center, transparent 14%, #000 58%);
+  mask-image: radial-gradient(circle at center, transparent 14%, #000 58%);
+  animation: diveSpin 0.85s linear infinite;
+}
+
+@keyframes diveSpin {
+  0% { transform: scale(1) rotate(0deg); }
+  100% { transform: scale(1.28) rotate(12deg); }
+}
+
+/* 究极手（Ultrahand）全站佐纳乌绿光透视 + 隔空可抓提示 */
+[data-ultrahand="true"] .hyrule-panel {
+  box-shadow:
+    0 0 26px rgba(79, 227, 181, 0.28),
+    inset 0 0 18px rgba(79, 227, 181, 0.14);
+  cursor: grab !important;
+  user-select: none;
+}
+
+[data-ultrahand="true"] .hyrule-panel:active {
+  cursor: grabbing !important;
+}
+
+[data-ultrahand="true"] .hyrule-panel::after {
+  border-color: rgba(79, 227, 181, 0.82) !important;
+}
+
+/* 倒转乾坤（Recall）全站黑白时间静止滤镜 */
+[data-recall="true"] main,
+[data-recall="true"] nav {
+  filter: grayscale(0.9) sepia(0.28) contrast(1.08);
+  transition: filter 0.3s ease;
+}
+
+/* 血月过场震屏动画 */
+@keyframes bloodMoonShake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-4px, 3px); }
+  30% { transform: translate(4px, -3px); }
+  45% { transform: translate(-3px, -2px); }
+  60% { transform: translate(3px, 3px); }
+  75% { transform: translate(-2px, 2px); }
+}
+
+.blood-moon-shake {
+  animation: bloodMoonShake 0.45s ease-in-out 2;
+}
+
+/* ================================================================
+   JOJO 的奇妙冒险次元（荒木飞吕彦撞色 × 漫画网点 × 硬黑框 × 时停反色）
+   ================================================================ */
+.font-jojo {
+  font-family: 'Bangers', 'Noto Sans SC', Impact, sans-serif;
+}
+
+.jojo-panel {
+  position: relative;
+  background: rgba(16, 8, 28, 0.9);
+  border: 3px solid #09060d;
+  box-shadow: 7px 7px 0px #09060d;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.jojo-panel:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 10px 10px 0px #09060d;
+}
+
+/* JOJO 纸本立绘漫画纸面肌理与粗墨线纸卡 */
+.jojo-paper-surface {
+  background-color: #f4ecd8;
+  background-image:
+    radial-gradient(rgba(26, 19, 16, 0.085) 1px, transparent 1px),
+    linear-gradient(135deg, rgba(230, 41, 88, 0.06) 0%, transparent 38%, rgba(15, 163, 177, 0.07) 100%);
+  background-size: 14px 14px, 100% 100%;
+}
+
+.jojo-paper-panel {
+  position: relative;
+  background: #faf5e8;
+  color: #1a1310;
+  border: 3.5px solid #120d0a;
+  box-shadow: 8px 8px 0px #120d0a;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.jojo-paper-panel:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 11px 11px 0px #120d0a;
+}
+
+/* 标志性「荒木线」钢笔排线阴影纹理（Araki Cross-Hatching & Manga Ink Shadows） */
+.araki-hatch-corner {
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(18, 13, 10, 0.16) 0px,
+      rgba(18, 13, 10, 0.16) 1.5px,
+      transparent 1.5px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      45deg,
+      rgba(18, 13, 10, 0.08) 0px,
+      rgba(18, 13, 10, 0.08) 1px,
+      transparent 1px,
+      transparent 6px
+    );
+}
+
+/* 黑白漫画高速集中线（强冲击力） */
+.araki-ink-burst {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 45%,
+    transparent 0deg,
+    transparent 2.4deg,
+    rgba(18, 13, 10, 0.18) 2.7deg,
+    rgba(18, 13, 10, 0.18) 3.1deg,
+    transparent 3.4deg
+  );
+  -webkit-mask-image: radial-gradient(circle at 50% 45%, transparent 26%, #000 72%);
+  mask-image: radial-gradient(circle at 50% 45%, transparent 26%, #000 72%);
+}
+
+/* 斜切漫画冲击条幅 */
+.jojo-manga-slash {
+  clip-path: polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%);
+}
+
+.jojo-halftone {
+  background-image: radial-gradient(rgba(255, 210, 63, 0.16) 1.2px, transparent 1.2px);
+  background-size: 12px 12px;
+}
+
+.jojo-speedlines {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 255, 255, 0) 3.4deg,
+    rgba(255, 210, 63, 0.22) 3.8deg,
+    rgba(255, 30, 110, 0.24) 4.4deg,
+    rgba(255, 255, 255, 0) 5deg
+  );
+  -webkit-mask-image: radial-gradient(circle at center, transparent 18%, #000 68%);
+  mask-image: radial-gradient(circle at center, transparent 18%, #000 68%);
+}
+
+/* JOJO 荒木变色三部曲全局色彩突变 */
+[data-jojo-part="part3"] .jojo-world-filter {
+  filter: hue-rotate(-38deg) saturate(1.22) contrast(1.06);
+}
+
+[data-jojo-part="part4"] .jojo-world-filter {
+  filter: hue-rotate(48deg) saturate(1.32) contrast(1.04);
+}
+
+/* THE WORLD 时停反色 + 灰度静止世界 */
+[data-zawarudo="true"] .jojo-world-surface {
+  filter: invert(0.88) hue-rotate(180deg) grayscale(0.55) contrast(1.25);
+  transition: filter 0.35s ease;
+}
+
+/* To Be Continued 经典复古泛黄定格 */
+[data-tbc="true"] .jojo-world-surface {
+  filter: sepia(0.85) contrast(1.15) brightness(0.88);
+  transition: filter 0.45s ease;
+}
+
+/* 欧拉欧拉高速震屏 */
+@keyframes jojoOraShake {
+  0% { transform: translate(0, 0); }
+  20% { transform: translate(-6px, 5px); }
+  40% { transform: translate(6px, -4px); }
+  60% { transform: translate(-5px, -5px); }
+  80% { transform: translate(5px, 4px); }
+  100% { transform: translate(0, 0); }
+}
+
+.jojo-ora-shake {
+  animation: jojoOraShake 0.14s linear infinite;
+}
+
+/* 飘浮威压拟声词 ゴゴゴゴ */
+@keyframes menacingPulse {
+  0%, 100% { transform: translateY(0px) rotate(-6deg) scale(1); opacity: 0.24; }
+  50% { transform: translateY(-22px) rotate(4deg) scale(1.08); opacity: 0.55; }
+}
+
+.animate-menacing {
+  animation: menacingPulse 3.2s ease-in-out infinite;
+}
+
+/* ================================================================
+   咒术回战次元（黑曜石咒力封印档案 × 苍赫茈 × 黑闪冲击）
+   ================================================================ */
+.jjk-panel {
+  position: relative;
+  background: linear-gradient(155deg, rgba(11, 13, 24, 0.92) 0%, rgba(6, 7, 14, 0.94) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-top: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 3px 0 0 rgba(56, 189, 248, 0.26);
+  backdrop-filter: blur(12px);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.jjk-panel:hover {
+  border-color: rgba(56, 189, 248, 0.52);
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.8),
+    0 0 26px rgba(56, 189, 248, 0.16),
+    inset 3px 0 0 rgba(168, 85, 247, 0.65);
+}
+
+[data-domain-void="true"] .jjk-panel {
+  border-color: rgba(168, 85, 247, 0.72);
+  box-shadow:
+    0 0 32px rgba(56, 189, 248, 0.24),
+    inset 0 0 22px rgba(168, 85, 247, 0.14),
+    inset 3px 0 0 rgba(56, 189, 248, 0.85);
+}
+
+/* ================================================================
+   鬼灭之刃次元（炭治郎黑绿市松格纹 × 漆器金箔镶边 × 浮世绘木刻）
+   ================================================================ */
+.kimetsu-ichimatsu {
+  background-color: #0d1613;
+  background-image:
+    linear-gradient(45deg, #1b7f5c 25%, transparent 25%),
+    linear-gradient(-45deg, #1b7f5c 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1b7f5c 75%),
+    linear-gradient(-45deg, transparent 75%, #1b7f5c 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+}
+
+.kimetsu-panel {
+  position: relative;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(232, 196, 122, 0.08), transparent 45%),
+    linear-gradient(160deg, rgba(22, 18, 34, 0.9) 0%, rgba(12, 11, 20, 0.94) 100%);
+  border: 1.5px solid rgba(232, 196, 122, 0.5);
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 4px rgba(13, 11, 21, 0.92),
+    inset 0 0 0 5px rgba(232, 196, 122, 0.22);
+  backdrop-filter: blur(10px);
+}
+
+.kimetsu-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+/* 隐藏移动端底部滚动条但保留触控滑动 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 深石板风格滚动条 */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(16, 15, 13, 0.85);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(226, 222, 211, 0.32);
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--era-accent);
+}
