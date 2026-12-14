@@ -11,7 +11,6 @@ import {
   Download,
   FileText,
   Flame,
-  Gamepad2,
   Github,
   GraduationCap,
   Layers,
@@ -35,7 +34,7 @@ import { OraRushOverlay } from './OraRushOverlay';
 import { WorldIntroCinematic } from '../WorldIntroCinematic';
 import { WorldPointerVfx } from '../vfx/WorldPointerVfx';
 import { VisitorStandCardModal } from './VisitorStandCardModal';
-import { JoJoFighterArenaModal } from './JoJoFighterArenaModal';
+import { JoJoCharacterGalleryModal } from './JoJoCharacterGalleryModal';
 import { AgentCloneChat } from '../AgentCloneChat';
 import { BgmButton } from '../BgmButton';
 import { BlogSection } from '../BlogSection';
@@ -238,8 +237,8 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
         onClose={() => setStandCardOpen(false)}
       />
 
-      {/* ==================== JOJO Part 1–6 全明星 18 人替身格斗场 ==================== */}
-      <JoJoFighterArenaModal
+      {/* ==================== JOJO Part 1–7 全明星 18 人角色卡图鉴 ==================== */}
+      <JoJoCharacterGalleryModal
         open={fighterOpen}
         onClose={() => setFighterOpen(false)}
       />
@@ -676,8 +675,8 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#E62958] hover:bg-[#FF3B6B] text-white font-black text-sm border-[3px] border-[#1A1310] shadow-[4px_4px_0_#FFD23F] active:translate-y-0.5 transition-all cursor-pointer"
                 >
-                  <Gamepad2 className="w-4 h-4" />
-                  <span>替身格斗场 · 18人</span>
+                  <BookOpen className="w-4 h-4" />
+                  <span>JOJO 18人角色图鉴</span>
                 </button>
                 <button
                   type="button"
@@ -1364,8 +1363,8 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
             }}
             className="whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1 bg-[#E62958] hover:bg-[#FF3B6B] text-white font-black text-xs border-2 border-[#1A1310] shrink-0 cursor-pointer"
           >
-            <Gamepad2 className="w-3.5 h-3.5" />
-            <span>替身格斗场 (18人)</span>
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>JOJO 18人角色图鉴</span>
           </button>
 
           <button
