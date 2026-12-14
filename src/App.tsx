@@ -30,6 +30,7 @@ import { SwitchShowcase } from './components/SwitchShowcase';
 import { InventoryFuseLab } from './components/InventoryFuseLab';
 import { HerosPathTimeline } from './components/HerosPathTimeline';
 import { GoddessStatue } from './components/GoddessStatue';
+import { BlogSection } from './components/BlogSection';
 import { KorokSpot } from './components/KorokSpot';
 import { QuickResumeView } from './components/QuickResumeView';
 import { AgentCloneChat } from './components/AgentCloneChat';
@@ -979,6 +980,9 @@ export function App() {
               />
             }
           />
+
+          {/* ==================== 希卡技术手札 · 博客栏 ==================== */}
+          <BlogSection variant="zelda" era={era} />
 
           {/* ==================== 海利亚女神像原画圣坛 ==================== */}
           <GoddessStatue

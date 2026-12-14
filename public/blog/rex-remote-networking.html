@@ -1,0 +1,2861 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>彻底搞懂 Rex 终端远程操控：从零复盘一遍计算机网络核心流程 | little-carrrot-errr</title>
+<meta name="description" content="零基础友好！用生活大白话 + 交互式网络图解，彻底搞懂 Rex 终端是如何通过 C/S 架构解耦、内嵌 Tailscale tsnet、WireGuard 打洞/DERP 中继、MagicDNS 与 ACME DNS-01 自动 HTTPS 证书实现安全远程操控的。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="彻底搞懂 Rex 终端远程操控：从零复盘一遍计算机网络核心流程">
+<meta property="og:description" content="即使计算机网络知识已经忘光，也能在 8 分钟内通过交互式图解看懂手机 5G 远程控制家里 Mac 终端的完整底层逻辑。">
+<meta property="og:image" content="./covers/rex-remote-networking.jpg">
+<style>
+:root,
+:root[data-theme="dark"] {
+  --bg: #0b1120;
+  --bg-2: #0f172a;
+  --surface: #111a2e;
+  --surface-2: #17233c;
+  --surface-3: #1e2d4a;
+  --code-bg: #070c18;
+  --ink: #e2e8f0;
+  --ink-strong: #f8fafc;
+  --muted: #94a3b8;
+  --line: rgba(148, 163, 184, 0.16);
+  --line-strong: rgba(34, 211, 238, 0.36);
+
+  --cyan: #22d3ee;
+  --cyan-soft: rgba(34, 211, 238, 0.12);
+  --emerald: #34d399;
+  --emerald-soft: rgba(52, 211, 153, 0.12);
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.13);
+  --rose: #fb7185;
+  --rose-soft: rgba(251, 113, 133, 0.13);
+  --violet: #a78bfa;
+  --violet-soft: rgba(167, 139, 250, 0.14);
+
+  --shadow: 0 18px 48px rgba(2, 6, 23, 0.45);
+  --shadow-sm: 0 8px 24px rgba(2, 6, 23, 0.3);
+  --nav-bg: rgba(11, 17, 32, 0.82);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "Cascadia Code", Menlo, Monaco, Consolas, monospace;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #f1f5f9;
+  --bg-2: #e2e8f0;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-3: #eef2f7;
+  --code-bg: #0f172a;
+  --ink: #1e293b;
+  --ink-strong: #0f172a;
+  --muted: #64748b;
+  --line: rgba(15, 23, 42, 0.11);
+  --line-strong: rgba(8, 145, 178, 0.38);
+
+  --cyan: #0891b2;
+  --cyan-soft: rgba(8, 145, 178, 0.1);
+  --emerald: #059669;
+  --emerald-soft: rgba(5, 150, 105, 0.1);
+  --amber: #d97706;
+  --amber-soft: rgba(217, 119, 6, 0.11);
+  --rose: #e11d48;
+  --rose-soft: rgba(225, 29, 72, 0.1);
+  --violet: #7c3aed;
+  --violet-soft: rgba(124, 58, 237, 0.1);
+
+  --shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
+  --shadow-sm: 0 6px 18px rgba(15, 23, 42, 0.06);
+  --nav-bg: rgba(248, 250, 252, 0.86);
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+a { color: var(--cyan); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--surface-3);
+  color: var(--cyan);
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  word-break: break-word;
+}
+
+/* Reading Progress Bar */
+.progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 0%;
+  background: linear-gradient(90deg, var(--cyan), var(--emerald), var(--amber));
+  z-index: 120;
+  transition: width 0.08s linear;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.65);
+}
+
+/* Sticky Top Navigation */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--nav-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+.topbar-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 11px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.back-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-strong);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+.back-home:hover {
+  text-decoration: none;
+  border-color: var(--cyan);
+  color: var(--cyan);
+  transform: translateX(-2px);
+}
+.brand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  font-family: var(--font-mono);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--emerald);
+  box-shadow: 0 0 8px var(--emerald);
+  flex-shrink: 0;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nav-links a {
+  font-size: 0.82rem;
+  color: var(--muted);
+  padding: 5px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+.nav-links a:hover,
+.nav-links a.active {
+  text-decoration: none;
+  color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+.theme-btn:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+@media (max-width: 960px) {
+  .brand-badge { display: none; }
+}
+@media (max-width: 780px) {
+  .topbar-inner { padding: 10px 14px; }
+  .nav-links {
+    display: none;
+  }
+}
+
+/* Mobile quick-jump bar */
+.mobile-nav {
+  display: none;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.mobile-nav::-webkit-scrollbar { display: none; }
+.mobile-nav-inner {
+  display: flex;
+  gap: 8px;
+  padding: 8px 14px;
+  width: max-content;
+}
+.mobile-nav a {
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  padding: 4px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.mobile-nav a.active {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+@media (max-width: 780px) {
+  .mobile-nav { display: block; }
+}
+
+/* Hero Section with Cover Background */
+.hero {
+  position: relative;
+  min-height: 460px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background-color: #071020;
+  background-image:
+    linear-gradient(125deg, rgba(7, 13, 28, 0.92) 0%, rgba(11, 24, 46, 0.82) 52%, rgba(8, 36, 48, 0.78) 100%),
+    url('./covers/rex-remote-networking.jpg'),
+    radial-gradient(circle at 82% 24%, rgba(34, 211, 238, 0.28), transparent 46%),
+    radial-gradient(circle at 18% 82%, rgba(52, 211, 153, 0.22), transparent 48%),
+    linear-gradient(145deg, #071020 0%, #0d1d38 55%, #0c2b3a 100%);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 75% 30%, rgba(34, 211, 238, 0.14), transparent 50%),
+    linear-gradient(to top, var(--bg) 0%, rgba(11, 17, 32, 0.22) 32%, transparent 65%);
+  pointer-events: none;
+}
+:root[data-theme="light"] .hero::after {
+  background:
+    radial-gradient(circle at 75% 30%, rgba(34, 211, 238, 0.14), transparent 50%),
+    linear-gradient(to top, rgba(241, 245, 249, 0.98) 0%, rgba(11, 17, 32, 0.15) 26%, transparent 60%);
+}
+.hero-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 1020px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 64px 24px 68px;
+}
+.hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  backdrop-filter: blur(8px);
+}
+.badge.cyan {
+  color: #67e8f9;
+  border-color: rgba(34, 211, 238, 0.45);
+  background: rgba(8, 51, 68, 0.62);
+}
+.badge.emerald {
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(6, 78, 59, 0.58);
+}
+.hero h1 {
+  margin: 0 0 18px;
+  font-size: clamp(1.9rem, 4.3vw, 3.05rem);
+  line-height: 1.24;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: -0.015em;
+  text-shadow: 0 6px 26px rgba(2, 6, 23, 0.65);
+  max-width: 24ch;
+}
+.hero-lead {
+  margin: 0 0 28px;
+  max-width: 66ch;
+  font-size: clamp(1rem, 1.5vw, 1.12rem);
+  line-height: 1.85;
+  color: rgba(226, 232, 240, 0.92);
+  text-shadow: 0 2px 12px rgba(2, 6, 23, 0.55);
+}
+.hero-roadmap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.roadmap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  padding: 6px 12px;
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+  transition: all 0.2s ease;
+}
+.roadmap-pill:hover {
+  text-decoration: none;
+  border-color: #22d3ee;
+  color: #67e8f9;
+  transform: translateY(-2px);
+}
+.roadmap-pill span {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #22d3ee;
+  font-weight: 700;
+}
+
+/* Main Content Layout */
+.container {
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: 20px 20px 96px;
+}
+
+section.chapter {
+  padding: 56px 0 12px;
+  scroll-margin-top: 72px;
+}
+section.chapter + section.chapter {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.chapter-head {
+  margin-bottom: 24px;
+}
+.chapter-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  margin-bottom: 8px;
+}
+.chapter-kicker::before {
+  content: "";
+  width: 22px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cyan), var(--emerald));
+  border-radius: 2px;
+}
+.chapter h2 {
+  margin: 0 0 12px;
+  font-size: clamp(1.45rem, 2.8vw, 2.05rem);
+  line-height: 1.32;
+  color: var(--ink-strong);
+  font-weight: 800;
+}
+.chapter-intro {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+
+/* Callout & Analogy boxes */
+.callout {
+  position: relative;
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin: 20px 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.callout.cyan {
+  border-left: 4px solid var(--cyan);
+  background: linear-gradient(90deg, var(--cyan-soft), var(--surface) 45%);
+}
+.callout.emerald {
+  border-left: 4px solid var(--emerald);
+  background: linear-gradient(90deg, var(--emerald-soft), var(--surface) 45%);
+}
+.callout.amber {
+  border-left: 4px solid var(--amber);
+  background: linear-gradient(90deg, var(--amber-soft), var(--surface) 45%);
+}
+.callout-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-strong);
+}
+.callout p { margin: 0; font-size: 0.95rem; }
+
+/* Interactive Stage / Demo Card */
+.demo-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 22px;
+  margin: 22px 0;
+  box-shadow: var(--shadow);
+}
+.demo-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.demo-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: var(--ink-strong);
+}
+.demo-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan);
+}
+
+/* Buttons & Segmented Controls */
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-strong);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  user-select: none;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--cyan);
+  transform: translateY(-1px);
+}
+.btn:active:not(:disabled) { transform: translateY(0); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.primary {
+  background: linear-gradient(135deg, #06b6d4, #0891b2);
+  color: #04131c;
+  border-color: transparent;
+}
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 6px 20px rgba(34, 211, 238, 0.3);
+}
+.btn.danger {
+  background: var(--rose-soft);
+  color: var(--rose);
+  border-color: rgba(251, 113, 133, 0.35);
+}
+.btn.danger:hover:not(:disabled) {
+  background: rgba(251, 113, 133, 0.22);
+  border-color: var(--rose);
+}
+.btn.success {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.btn.success:hover:not(:disabled) {
+  background: rgba(52, 211, 153, 0.22);
+  border-color: var(--emerald);
+}
+.btn.amber {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.btn.active {
+  background: var(--cyan-soft);
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+
+.segmented {
+  display: inline-flex;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+}
+.segmented button {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.segmented button.active {
+  background: var(--surface-3);
+  color: var(--cyan);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Section 0: 5 Warmup Vocabulary Cards */
+.vocab-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.vocab-hint {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.vocab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.vocab-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+  cursor: pointer;
+  transition: all 0.24s ease;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.vocab-card:hover {
+  border-color: var(--cyan);
+  transform: translateY(-3px);
+}
+.vocab-card.flipped {
+  border-color: var(--emerald);
+  background: linear-gradient(160deg, var(--surface), rgba(52, 211, 153, 0.06));
+}
+.vocab-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.vocab-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 1.3rem;
+  background: var(--cyan-soft);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  flex-shrink: 0;
+}
+.vocab-card.flipped .vocab-icon {
+  background: var(--emerald-soft);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+.vocab-mode-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+.vocab-card.flipped .vocab-mode-pill {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.vocab-term {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 800;
+  color: var(--ink-strong);
+}
+.vocab-metaphor {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--cyan);
+  margin: -4px 0 0;
+}
+.vocab-body {
+  font-size: 0.92rem;
+  color: var(--ink);
+  line-height: 1.72;
+  margin: 0;
+  flex: 1;
+}
+.vocab-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  color: var(--muted);
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+/* Section 1: C/S Architecture Simulator */
+.cs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+@media (max-width: 820px) {
+  .cs-grid { grid-template-columns: 1fr; }
+}
+.arch-pane {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.arch-pane.highlight-good {
+  border-color: rgba(52, 211, 153, 0.45);
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.16);
+}
+.arch-pane.highlight-dead {
+  border-color: rgba(251, 113, 133, 0.5);
+  box-shadow: 0 0 0 1px rgba(251, 113, 133, 0.2);
+}
+.arch-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.arch-pane-title {
+  font-weight: 800;
+  font-size: 0.98rem;
+  color: var(--ink-strong);
+}
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.status-chip.alive {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+.status-chip.dead {
+  background: var(--rose-soft);
+  color: var(--rose);
+  border: 1px solid rgba(251, 113, 133, 0.38);
+}
+.status-chip.warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status-chip.alive .status-dot {
+  animation: pulseDot 1.6s infinite;
+}
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.72); }
+}
+
+.mini-terminal {
+  background: var(--code-bg);
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.6;
+  border-radius: 10px;
+  padding: 12px 14px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  min-height: 112px;
+  overflow-x: auto;
+}
+.mini-terminal .t-dim { color: #64748b; }
+.mini-terminal .t-ok { color: #34d399; }
+.mini-terminal .t-cyan { color: #22d3ee; }
+.mini-terminal .t-err { color: #fb7185; font-weight: 700; }
+.mini-terminal .t-warn { color: #fbbf24; }
+
+.cs-diagram-wrap {
+  background: #0a1222;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 10px;
+}
+.cs-diagram-wrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Section 2: NAT & Tunnel SVG Stage */
+.svg-stage {
+  background: #0a1222;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 14px;
+  padding: 14px;
+  overflow: hidden;
+}
+.svg-stage svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.dash-flow {
+  stroke-dasharray: 7 7;
+  animation: dashMove 1.1s linear infinite;
+}
+.dash-flow-slow {
+  stroke-dasharray: 8 6;
+  animation: dashMove 1.8s linear infinite;
+}
+@keyframes dashMove {
+  from { stroke-dashoffset: 28; }
+  to { stroke-dashoffset: 0; }
+}
+
+.tunnel-explain {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+@media (max-width: 760px) {
+  .tunnel-explain { grid-template-columns: 1fr; }
+}
+.metric-box {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 0.88rem;
+}
+.metric-row:last-child { border-bottom: none; }
+.metric-label { color: var(--muted); }
+.metric-val { font-family: var(--font-mono); font-weight: 700; color: var(--ink-strong); }
+
+/* Section 3: Tailscale Admin DNS Console Mockup */
+.ts-console {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.ts-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 16px;
+  background: var(--surface-3);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.ts-dots { display: flex; gap: 6px; }
+.ts-dots i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+.ts-url {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 14px;
+  color: var(--ink);
+  flex: 1;
+  max-width: 440px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ts-body {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 18px;
+  padding: 20px;
+}
+@media (max-width: 820px) {
+  .ts-body { grid-template-columns: 1fr; }
+}
+.ts-switch-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 14px;
+  transition: border-color 0.2s ease;
+}
+.ts-switch-card:last-child { margin-bottom: 0; }
+.ts-switch-card.on {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+.ts-switch-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ts-switch-title {
+  font-weight: 800;
+  font-size: 1rem;
+  color: var(--ink-strong);
+  margin: 0 0 4px;
+}
+.ts-switch-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+/* Accessible Toggle Switch */
+.toggle-switch {
+  position: relative;
+  width: 52px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-3);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.22s ease;
+  padding: 0;
+}
+.toggle-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  transition: transform 0.22s ease, background 0.22s ease;
+}
+.toggle-switch[aria-checked="true"] {
+  background: rgba(52, 211, 153, 0.25);
+  border-color: var(--emerald);
+}
+.toggle-switch[aria-checked="true"]::after {
+  transform: translateX(24px);
+  background: var(--emerald);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.6);
+}
+.ts-note {
+  margin-top: 10px;
+  font-size: 0.82rem;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px dashed var(--line);
+}
+
+.diag-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.diag-heading {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--ink-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.diag-item {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.diag-label {
+  font-size: 0.74rem;
+  font-family: var(--font-mono);
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.diag-val {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink-strong);
+  word-break: break-all;
+}
+.diag-val.good { color: var(--emerald); }
+.diag-val.bad { color: var(--rose); }
+.diag-val.warn { color: var(--amber); }
+
+.acme-flow {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+@media (max-width: 720px) {
+  .acme-flow { grid-template-columns: 1fr 1fr; }
+}
+.acme-step {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 0.8rem;
+  transition: all 0.25s ease;
+}
+.acme-step.ready {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: var(--emerald-soft);
+}
+.acme-step strong {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--ink-strong);
+  margin-bottom: 4px;
+}
+
+/* Section 4: Full 6-Step Animated Stepper */
+.step-pills {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+@media (max-width: 760px) {
+  .step-pills { grid-template-columns: repeat(3, 1fr); }
+}
+.step-pill {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--muted);
+  transition: all 0.2s ease;
+}
+.step-pill:hover { border-color: var(--cyan); color: var(--ink); }
+.step-pill.active {
+  background: var(--cyan-soft);
+  border-color: var(--cyan);
+  color: var(--ink-strong);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.22);
+}
+.step-pill.done {
+  border-color: rgba(52, 211, 153, 0.4);
+  color: var(--emerald);
+}
+.step-pill .sp-num {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.step-pill .sp-title {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.step-detail-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+@media (max-width: 800px) {
+  .step-detail-grid { grid-template-columns: 1fr; }
+}
+.step-story {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+}
+.step-story h3 {
+  margin: 0 0 8px;
+  font-size: 1.12rem;
+  color: var(--ink-strong);
+}
+.step-story p {
+  margin: 0 0 10px;
+  font-size: 0.94rem;
+}
+.step-tech-pill {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cyan);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+.step-preview {
+  background: var(--code-bg);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 14px;
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  padding-bottom: 8px;
+}
+.preview-body {
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Expandable Hardcore Tech Reference Card */
+details.tech-card {
+  margin: 18px 0 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+details.tech-card summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 13px 18px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  user-select: none;
+  background: linear-gradient(90deg, rgba(167, 139, 250, 0.08), transparent);
+}
+details.tech-card summary::-webkit-details-marker { display: none; }
+details.tech-card summary .chev {
+  font-family: var(--font-mono);
+  color: var(--violet);
+  transition: transform 0.22s ease;
+}
+details.tech-card[open] summary .chev { transform: rotate(90deg); }
+.tech-card-body {
+  padding: 4px 18px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.tech-card-body ul {
+  margin: 10px 0 0;
+  padding-left: 1.25em;
+}
+.tech-card-body li { margin: 6px 0; }
+
+/* Section 5: Comparison Table */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+table.compare {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 640px;
+  font-size: 0.92rem;
+}
+table.compare th,
+table.compare td {
+  padding: 14px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+table.compare thead th {
+  background: var(--surface-2);
+  color: var(--ink-strong);
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+table.compare thead th.rex-col {
+  color: var(--emerald);
+  background: linear-gradient(180deg, var(--emerald-soft), var(--surface-2));
+}
+table.compare tbody tr:last-child td { border-bottom: none; }
+table.compare tbody tr:hover td { background: rgba(148, 163, 184, 0.04); }
+table.compare td:first-child {
+  font-weight: 700;
+  color: var(--ink-strong);
+  width: 20%;
+}
+table.compare td.rex-cell {
+  background: rgba(52, 211, 153, 0.04);
+}
+.tag-bad {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--rose);
+  background: var(--rose-soft);
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-right: 4px;
+}
+.tag-good {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--emerald);
+  background: var(--emerald-soft);
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-right: 4px;
+}
+
+/* Summary Memory Card */
+.summary-box {
+  margin-top: 28px;
+  border-radius: 18px;
+  padding: 24px;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.1), rgba(52, 211, 153, 0.08), var(--surface));
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+}
+.summary-box h3 {
+  margin: 0 0 12px;
+  color: var(--ink-strong);
+  font-size: 1.15rem;
+}
+.summary-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+}
+.chain-item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink-strong);
+}
+.chain-arrow {
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+
+/* Footer */
+footer.site-footer {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: 28px 20px;
+}
+.footer-inner {
+  max-width: 1020px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+/* Subtle Packet Animation on SVG */
+.packet-dot {
+  filter: drop-shadow(0 0 6px #22d3ee);
+}
+.svg-node {
+  transition: opacity 0.28s ease, filter 0.28s ease;
+}
+.svg-node.dim { opacity: 0.34; }
+.svg-node.active {
+  opacity: 1;
+  filter: drop-shadow(0 0 12px rgba(34, 211, 238, 0.45));
+}
+.toast {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  z-index: 200;
+  background: var(--surface-3);
+  color: var(--ink-strong);
+  border: 1px solid var(--amber);
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 0.86rem;
+  box-shadow: var(--shadow);
+  max-width: 340px;
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: all 0.24s ease;
+}
+.toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+</style>
+</head>
+<body>
+
+<div class="progress-bar" id="progressBar"></div>
+
+<!-- Top Sticky Navigation Bar -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-left">
+      <a href="/" class="back-home" id="backHomeLink">← 返回个人主页</a>
+      <span class="brand-badge"><span class="brand-dot"></span>little-carrrot-errr · 技术手札</span>
+    </div>
+    <div class="topbar-right">
+      <nav class="nav-links" aria-label="章节导航">
+        <a href="#warmup">前置热身</a>
+        <a href="#cs-arch">C/S 解耦</a>
+        <a href="#nat-tunnel">内网穿透</a>
+        <a href="#dns-https">DNS与证书</a>
+        <a href="#full-flow">全流程模拟</a>
+        <a href="#compare">终极对比</a>
+      </nav>
+      <button class="theme-btn" id="themeToggle" type="button" aria-label="切换明暗主题">☀️ 亮色</button>
+    </div>
+  </div>
+</header>
+
+<nav class="mobile-nav" aria-label="移动端章节快捷跳转">
+  <div class="mobile-nav-inner">
+    <a href="#warmup">0. 前置热身</a>
+    <a href="#cs-arch">1. C/S 解耦</a>
+    <a href="#nat-tunnel">2. 内网穿透</a>
+    <a href="#dns-https">3. DNS与证书</a>
+    <a href="#full-flow">4. 全流程模拟</a>
+    <a href="#compare">5. 终极对比</a>
+  </div>
+</nav>
+
+<!-- Hero Header (背景图 + 标题 + 简介) -->
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-badges">
+      <span class="badge cyan">计算机网络图解</span>
+      <span class="badge emerald">零基础友好</span>
+      <span class="badge">Rex × Tailscale</span>
+      <span class="badge">约 8 分钟阅读</span>
+    </div>
+    <h1>彻底搞懂 Rex 终端远程操控：从零复盘一遍计算机网络核心流程</h1>
+    <p class="hero-lead">
+      哪怕大学的《计算机网络》和《操作系统》早就还给老师也没关系。这篇交互式图解将用生活里的大白话和可亲手点击的模拟器，带你一步步看清：当你在地铁上用 5G 手机操控家里 Mac 的终端时，背后究竟发生了哪些精妙的架构解耦、内网穿透、域名解析与零信任加密认证。
+    </p>
+    <div class="hero-roadmap">
+      <a class="roadmap-pill" href="#warmup"><span>00</span> 5个救命基础词</a>
+      <a class="roadmap-pill" href="#cs-arch"><span>01</span> 关窗不断线的秘密</a>
+      <a class="roadmap-pill" href="#nat-tunnel"><span>02</span> 5G 如何穿透回家</a>
+      <a class="roadmap-pill" href="#dns-https"><span>03</span> 必开的两个 DNS 开关</a>
+      <a class="roadmap-pill" href="#full-flow"><span>04</span> 从扫码到敲出 ls</a>
+      <a class="roadmap-pill" href="#compare"><span>05</span> 对比传统 SSH</a>
+    </div>
+  </div>
+</section>
+
+<main class="container">
+
+  <!-- ==================== SECTION 0: WARMUP ==================== -->
+  <section class="chapter" id="warmup">
+    <div class="chapter-head">
+      <div class="chapter-kicker">Step 00 · Warm Up</div>
+      <h2>前置热身：30 秒唤醒沉睡的 5 个网络 / 系统词</h2>
+      <p class="chapter-intro">
+        别被专业缩写吓到。整个 Rex 远程控制原理，拆到最底层其实只依赖下面这 5 个概念。先用大白话混个脸熟——点击任意卡片，即可在「生活大白话」与「硬核计算机定义」之间切换。
+      </p>
+    </div>
+
+    <div class="vocab-toolbar">
+      <span class="vocab-hint">💡 提示：点击单张卡片翻面，或使用右侧一键切换</span>
+      <div class="btn-row">
+        <button class="btn" id="vocabAllPlain" type="button">全部看大白话</button>
+        <button class="btn" id="vocabAllTech" type="button">全部看专业定义</button>
+      </div>
+    </div>
+
+    <div class="vocab-grid" id="vocabGrid">
+      <!-- Card 1 -->
+      <article class="vocab-card" data-flipped="false" tabindex="0" role="button" aria-pressed="false">
+        <div class="vocab-top">
+          <div class="vocab-icon">👨‍🍳</div>
+          <span class="vocab-mode-pill">生活大白话</span>
+        </div>
+        <h3 class="vocab-term">进程 &amp; PTY（伪终端）</h3>
+        <p class="vocab-metaphor">厨房里的厨师 + 传菜窗口</p>
+        <p class="vocab-body"
+           data-plain="你在终端里跑的命令（比如写代码的 AI Agent 或编译任务）就像后厨忙碌的厨师；而 PTY（伪终端）就是连接后厨与大堂的「传菜窗口」——你从窗口递进点菜单（敲键盘），厨师把做好的菜（终端输出）从窗口递出来。"
+           data-tech="进程（Process）是操作系统正在执行的程序实例。PTY（Pseudo-Terminal）是一对虚拟字符设备（Master/Slave）：Shell 或 CLI 程序以为自己在和真实物理终端交互，而终端软件通过读写 PTY Master 端来输入按键并捕获 ANSI 字符流。">
+          你在终端里跑的命令（比如写代码的 AI Agent 或编译任务）就像后厨忙碌的厨师；而 PTY（伪终端）就是连接后厨与大堂的「传菜窗口」——你从窗口递进点菜单（敲键盘），厨师把做好的菜（终端输出）从窗口递出来。
+        </p>
+        <div class="vocab-foot">
+          <span>点击切换解释视角</span>
+          <span>↻ 翻面</span>
+        </div>
+      </article>
+
+      <!-- Card 2 -->
+      <article class="vocab-card" data-flipped="false" tabindex="0" role="button" aria-pressed="false">
+        <div class="vocab-top">
+          <div class="vocab-icon">📺</div>
+          <span class="vocab-mode-pill">生活大白话</span>
+        </div>
+        <h3 class="vocab-term">Client / Server（客户端与服务端）</h3>
+        <p class="vocab-metaphor">电视遥控器 vs 客厅里的机顶盒</p>
+        <p class="vocab-body"
+           data-plain="机顶盒（Server）永远插着电在客厅后台默默干活、播放节目；遥控器（Client）只是你手里拿来按按钮的界面。遥控器没电了或者换个新遥控器，机顶盒里的电影照样在放，不会受任何影响。"
+           data-tech="C/S（Client-Server）解耦架构将「持久状态与核心计算」放在常驻后台的 Server 进程中，而把「画面渲染与用户输入」抽离成轻量级 Client。多个 Client 可通过 IPC 或网络协议随时附着（attach）或断开（detach）。">
+          机顶盒（Server）永远插着电在客厅后台默默干活、播放节目；遥控器（Client）只是你手里拿来按按钮的界面。遥控器没电了或者换个新遥控器，机顶盒里的电影照样在放，不会受任何影响。
+        </p>
+        <div class="vocab-foot">
+          <span>点击切换解释视角</span>
+          <span>↻ 翻面</span>
+        </div>
+      </article>
+
+      <!-- Card 3 -->
+      <article class="vocab-card" data-flipped="false" tabindex="0" role="button" aria-pressed="false">
+        <div class="vocab-top">
+          <div class="vocab-icon">🏘️</div>
+          <span class="vocab-mode-pill">生活大白话</span>
+        </div>
+        <h3 class="vocab-term">内网 IP / NAT 路由器</h3>
+        <p class="vocab-metaphor">小区里的门牌号 vs 小区大门保安</p>
+        <p class="vocab-body"
+           data-plain="家里 Mac 的 192.168.1.42 就像「3栋201室」，全中国无数小区都有 3栋201室。外面的快递员（你的 5G 手机）没法直接寄到 3栋201；而且家里路由器像严格的保安，只允许里面的人点外卖出去，外人主动敲门一律拦在门外。"
+           data-tech="IPv4 公网地址枯竭后，家庭宽带普遍使用私网地址（RFC 1918，如 192.168.x.x）配合路由器 NAT（网络地址转换）。NAT 允许内网主机主动出站连接并记录映射表，但会默认丢弃外部主动发起的入站数据包，导致外网无法直连内网设备。">
+          家里 Mac 的 192.168.1.42 就像「3栋201室」，全中国无数小区都有 3栋201室。外面的快递员（你的 5G 手机）没法直接寄到 3栋201；而且家里路由器像严格的保安，只允许里面的人点外卖出去，外人主动敲门一律拦在门外。
+        </p>
+        <div class="vocab-foot">
+          <span>点击切换解释视角</span>
+          <span>↻ 翻面</span>
+        </div>
+      </article>
+
+      <!-- Card 4 -->
+      <article class="vocab-card" data-flipped="false" tabindex="0" role="button" aria-pressed="false">
+        <div class="vocab-top">
+          <div class="vocab-icon">📒</div>
+          <span class="vocab-mode-pill">生活大白话</span>
+        </div>
+        <h3 class="vocab-term">DNS（域名系统）</h3>
+        <p class="vocab-metaphor">互联网的「手机通讯录」</p>
+        <p class="vocab-body"
+           data-plain="你给妈妈打电话不会去背 11 位数字，而是直接点「妈妈」。DNS 干的也是同一件事：把人类好记的名字（如 macbook-pro-rex.tailxxx.ts.net）自动翻译成机器通信需要的数字 IP 地址（如 100.88.14.27）。"
+           data-tech="DNS（Domain Name System）是分层的分布式命名解析系统，核心作用是将域名（FQDN）解析为 IP 地址（A/AAAA 记录）或其他元数据（如用于验证域名归属权的 TXT 记录）。">
+          你给妈妈打电话不会去背 11 位数字，而是直接点「妈妈」。DNS 干的也是同一件事：把人类好记的名字（如 macbook-pro-rex.tailxxx.ts.net）自动翻译成机器通信需要的数字 IP 地址（如 100.88.14.27）。
+        </p>
+        <div class="vocab-foot">
+          <span>点击切换解释视角</span>
+          <span>↻ 翻面</span>
+        </div>
+      </article>
+
+      <!-- Card 5 -->
+      <article class="vocab-card" data-flipped="false" tabindex="0" role="button" aria-pressed="false">
+        <div class="vocab-top">
+          <div class="vocab-icon">🛡️</div>
+          <span class="vocab-mode-pill">生活大白话</span>
+        </div>
+        <h3 class="vocab-term">HTTPS / TLS 证书</h3>
+        <p class="vocab-metaphor">带官方防伪钢印的密封防弹信封</p>
+        <p class="vocab-body"
+           data-plain="发普通 HTTP 就像寄明信片，路上谁都能偷看甚至篡改。HTTPS 做了两件事：一是把信装进防弹密封信封（加密），二是贴上权威公证处盖的防伪钢印（TLS 证书），向 iPhone 证明「对面真的是你的 Mac，不是黑客假冒的」。"
+           data-tech="HTTPS = HTTP over TLS。TLS 证书由受操作系统信任的证书颁发机构（CA，如 Let's Encrypt）签发，将域名与服务器公钥绑定。握手阶段完成身份验真与会话密钥协商，确保传输机密性、完整性与防中间人攻击。">
+          发普通 HTTP 就像寄明信片，路上谁都能偷看甚至篡改。HTTPS 做了两件事：一是把信装进防弹密封信封（加密），二是贴上权威公证处盖的防伪钢印（TLS 证书），向 iPhone 证明「对面真的是你的 Mac，不是黑客假冒的」。
+        </p>
+        <div class="vocab-foot">
+          <span>点击切换解释视角</span>
+          <span>↻ 翻面</span>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 1: C/S ARCHITECTURE ==================== -->
+  <section class="chapter" id="cs-arch">
+    <div class="chapter-head">
+      <div class="chapter-kicker">Part 01 · Architecture Decoupling</div>
+      <h2>第一部分：为什么手机能遥控电脑终端，关窗还不断线？</h2>
+      <p class="chapter-intro">
+        在聊网络之前，先解决第一个让人拍案叫绝的问题：以前用 Mac 自带的 Terminal 或 iTerm2，不小心把窗口一关，里面跑着的 AI Agent 或编译任务就全没了。为什么 Rex 可以随便关窗口、手机切后台断网，回来还能丝滑续上？答案在于 <strong>C/S（客户端 / 服务端）彻底解耦</strong>。
+      </p>
+    </div>
+
+    <div class="callout cyan">
+      <div class="callout-title">🎬 一句话看懂核心差别</div>
+      <p>
+        传统终端是<strong>「一体化电视机」</strong>：关掉屏幕等于拔了电源，里面跑的进程立刻阵亡。而 Rex 把屏幕拆成了<strong>「后台机顶盒（Rex Server）」+「多个遥控器（Mac App / iPhone App）」</strong>：干活的是常驻后台的 Server，手机和电脑窗口都只是可插拔的显示器！
+      </p>
+    </div>
+
+    <div class="demo-card">
+      <div class="demo-header">
+        <div class="demo-title"><span class="demo-dot"></span>互动实验室：传统终端 vs Rex 架构生存测试</div>
+        <div class="btn-row">
+          <button class="btn danger" id="btnCloseMac" type="button">💥 模拟：关掉电脑窗口</button>
+          <button class="btn amber" id="btnDropPhone" type="button">📴 模拟：手机切后台断网</button>
+          <button class="btn success" id="btnReconnect" type="button">🔄 重新打开 / 重连恢复</button>
+          <button class="btn" id="btnResetCS" type="button">↺ 重置</button>
+        </div>
+      </div>
+
+      <div class="cs-grid">
+        <!-- Traditional Terminal Pane -->
+        <div class="arch-pane" id="paneTrad">
+          <div class="arch-pane-head">
+            <span class="arch-pane-title">传统终端（iTerm2 / Terminal）</span>
+            <span class="status-chip alive" id="statusTrad"><span class="status-dot"></span>任务运行中</span>
+          </div>
+
+          <div class="cs-diagram-wrap">
+            <svg viewBox="0 0 420 186" aria-label="传统终端紧耦合架构图">
+              <defs>
+                <marker id="arrGray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+                </marker>
+                <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185"/>
+                </marker>
+              </defs>
+              <!-- Outer tightly coupled box -->
+              <rect id="tradWindowBox" x="14" y="14" width="392" height="158" rx="14" fill="rgba(148,163,184,0.08)" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+              <text id="tradWindowLabel" x="28" y="36" fill="#94a3b8" font-size="12" font-weight="700">GUI 终端窗口进程（生命周期强绑定）</text>
+
+              <!-- UI -->
+              <rect id="tradUI" x="28" y="54" width="102" height="96" rx="10" fill="rgba(34,211,238,0.12)" stroke="#22d3ee" stroke-width="1.5"/>
+              <text x="79" y="88" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="700">Mac 窗口</text>
+              <text x="79" y="108" text-anchor="middle" fill="#94a3b8" font-size="11">渲染画面</text>
+              <text id="tradUIState" x="79" y="132" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">● 打开中</text>
+
+              <!-- Arrow -->
+              <line id="tradLink" x1="132" y1="102" x2="178" y2="102" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrGray)"/>
+              <text id="tradSignalTxt" x="155" y="92" text-anchor="middle" fill="#94a3b8" font-size="10">直接持有</text>
+
+              <!-- PTY + Shell + Task -->
+              <rect id="tradTask" x="184" y="54" width="206" height="96" rx="10" fill="rgba(52,211,153,0.1)" stroke="#34d399" stroke-width="1.5"/>
+              <text x="287" y="82" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="700">PTY → zsh → Claude Code</text>
+              <text x="287" y="104" text-anchor="middle" fill="#94a3b8" font-size="11">子进程依附于窗口存活</text>
+              <text id="tradTaskState" x="287" y="132" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">⚡ 正在重构代码...</text>
+            </svg>
+          </div>
+
+          <div class="mini-terminal" id="termTrad">
+<span class="t-cyan">$ claude "重构支付模块并跑完单测"</span>
+<span class="t-dim">[14:02:11]</span> 正在分析 18 个源文件...
+<span class="t-ok">[14:02:15]</span> 已修改 checkout.ts，正在执行测试套件 (3/12)...
+          </div>
+        </div>
+
+        <!-- Rex C/S Architecture Pane -->
+        <div class="arch-pane highlight-good" id="paneRex">
+          <div class="arch-pane-head">
+            <span class="arch-pane-title">Rex 架构（Client + Server 解耦）</span>
+            <span class="status-chip alive" id="statusRex"><span class="status-dot"></span>Server 持久在线</span>
+          </div>
+
+          <div class="cs-diagram-wrap">
+            <svg viewBox="0 0 420 186" aria-label="Rex Client Server 解耦架构图">
+              <defs>
+                <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/>
+                </marker>
+                <marker id="arrEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+                </marker>
+              </defs>
+
+              <!-- Local Mac Client -->
+              <rect id="rexMacUI" x="14" y="18" width="118" height="64" rx="10" fill="rgba(34,211,238,0.12)" stroke="#22d3ee" stroke-width="1.5"/>
+              <text x="73" y="42" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">Mac App 客户端</text>
+              <text id="rexMacState" x="73" y="62" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">● 已连接</text>
+
+              <!-- Mobile Client -->
+              <rect id="rexPhoneUI" x="14" y="104" width="118" height="64" rx="10" fill="rgba(167,139,250,0.14)" stroke="#a78bfa" stroke-width="1.5"/>
+              <text x="73" y="128" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">iPhone 客户端</text>
+              <text id="rexPhoneState" x="73" y="148" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">● 已连接</text>
+
+              <!-- Links -->
+              <line id="rexMacLink" x1="134" y1="50" x2="210" y2="74" stroke="#22d3ee" stroke-width="2" class="dash-flow" marker-end="url(#arrCyan)"/>
+              <text x="172" y="44" text-anchor="middle" fill="#67e8f9" font-size="9.5">server.sock</text>
+              <text x="172" y="56" text-anchor="middle" fill="#94a3b8" font-size="9">(UID校验)</text>
+
+              <line id="rexPhoneLink" x1="134" y1="136" x2="210" y2="112" stroke="#a78bfa" stroke-width="2" class="dash-flow" marker-end="url(#arrEmerald)"/>
+              <text x="172" y="144" text-anchor="middle" fill="#c4b5fd" font-size="9.5">HTTPS API</text>
+              <text x="172" y="156" text-anchor="middle" fill="#94a3b8" font-size="9">(Tailscale)</text>
+
+              <!-- Rex Server Daemon -->
+              <rect id="rexServerBox" x="216" y="18" width="190" height="150" rx="12" fill="rgba(52,211,153,0.11)" stroke="#34d399" stroke-width="1.8"/>
+              <text x="311" y="44" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="800">Mac 后台 Rex Server</text>
+              <text x="311" y="64" text-anchor="middle" fill="#94a3b8" font-size="10.5">常驻守护进程 · 托管会话状态</text>
+
+              <rect x="232" y="78" width="158" height="72" rx="8" fill="rgba(7,12,24,0.65)" stroke="rgba(52,211,153,0.4)" stroke-width="1"/>
+              <text x="311" y="102" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">PTY + zsh + Claude</text>
+              <text id="rexTaskState" x="311" y="126" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">⚡ 后台稳定运行中</text>
+            </svg>
+          </div>
+
+          <div class="mini-terminal" id="termRex">
+<span class="t-cyan">$ claude "重构支付模块并跑完单测"</span>
+<span class="t-dim">[14:02:11]</span> Rex Server 已托管 PTY #1 (屏幕缓冲同步中)
+<span class="t-ok">[14:02:15]</span> 已修改 checkout.ts，正在执行测试套件 (3/12)...
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <details class="tech-card">
+      <summary>
+        <span>🔧 硬核技术对照卡：SIGHUP、Unix Domain Socket 与 UID 权限校验</span>
+        <span class="chev">▸</span>
+      </summary>
+      <div class="tech-card-body">
+        <ul>
+          <li><strong>为什么传统终端关窗任务会挂？</strong> 窗口关闭时会关闭 PTY Master 文件描述符，内核会向关联的会话组发送 <code>SIGHUP</code>（挂断信号），默认直接终止 Shell 及其所有前台子进程。</li>
+          <li><strong>本机连接为什么用 <code>Unix Domain Socket (server.sock)</code>？</strong> 在同一台 Mac 上，本地客户端不需要走 TCP/IP 网络协议栈，而是直接通过本地套接字文件 <code>server.sock</code> 与 Rex Server 通信：延迟更低，且不暴露给外部网络。</li>
+          <li><strong>本地怎么防别的程序偷连？</strong> Rex Server 会通过内核提供的对端凭据检查（如 macOS <code>getpeereid</code> / Linux <code>SO_PEERCRED</code>）校验连接方的 <strong>UID（用户身份 ID）</strong>，只有当前登录用户自己的进程才允许连上。</li>
+          <li><strong>手机为什么走 <code>HTTPS API</code>？</strong> 跨设备无法访问本机 <code>.sock</code> 文件，所以 Rex Server 同时暴露加密的 HTTPS / 流式接口供远程客户端接入，并保留完整的终端屏幕缓冲（scrollback &amp; viewport state），重连秒级还原现场。</li>
+        </ul>
+      </div>
+    </details>
+  </section>
+
+  <!-- ==================== SECTION 2: NAT & TSNET ==================== -->
+  <section class="chapter" id="nat-tunnel">
+    <div class="chapter-head">
+      <div class="chapter-kicker">Part 02 · NAT Traversal &amp; tsnet</div>
+      <h2>第二部分：最难的坎——手机在外面用 5G，怎么穿透回家连上 Mac？</h2>
+      <p class="chapter-intro">
+        好了，现在 Mac 后台的 Rex Server 稳稳当当地在家里跑着。但当你走出家门、连上手机 5G 网络，就会撞上计算机网络里最经典的「一堵高墙」：<strong>家庭路由器 NAT 困境</strong>。
+      </p>
+    </div>
+
+    <div class="callout amber">
+      <div class="callout-title">🧱 现实困境：为什么外网手机根本找不到家里的 Mac？</div>
+      <p>
+        你家里的 Mac 拿到的只是内网 IP（例如 <code>192.168.1.42</code>），没有公网 IP；家庭路由器开启了 <strong>NAT（网络地址转换）</strong>，且默认拒绝一切外部主动发来的连接请求。传统做法要找运营商要公网 IP、登录路由器配端口转发、开防火墙、还要装 <code>sshd</code> —— 又麻烦又容易被全网黑客扫描爆破。
+      </p>
+    </div>
+
+    <!-- NAT Problem Visual -->
+    <div class="demo-card">
+      <div class="demo-header">
+        <div class="demo-title"><span class="demo-dot"></span>Rex 的绝招：把 Tailscale 直接「塞进」Rex Server 肚子里（内嵌 <code>tsnet</code>）</div>
+        <div class="segmented" role="tablist" aria-label="切换隧道场景">
+          <button class="active" id="tabP2P" type="button" role="tab" aria-selected="true">🚀 场景 A：UDP 打洞直连 (Direct P2P)</button>
+          <button id="tabDERP" type="button" role="tab" aria-selected="false">🛡️ 场景 B：DERP 加密中继 (Fallback)</button>
+        </div>
+      </div>
+
+      <p style="margin:0 0 14px; font-size:0.94rem; color:var(--ink);">
+        Rex 没有要求你折腾路由器端口转发，也没有让你配置 <code>sshd</code>。它直接把 Tailscale 官方的 Go 语言网络库 <strong><code>tsnet</code></strong> 编译进了 Rex Server 内部——于是 <strong>Rex Server 自己化身成了一张独立的 Tailscale 虚拟网卡节点</strong>（例如 <code>macbook-pro-rex.taild3cc0d.ts.net</code>），直接加入你的私人加密局域网（Tailnet）！
+      </p>
+
+      <!-- Interactive SVG Topology for P2P vs DERP -->
+      <div class="svg-stage">
+        <svg viewBox="0 0 880 330" aria-label="WireGuard NAT 打洞与 DERP 中继原理图">
+          <defs>
+            <marker id="mCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/>
+            </marker>
+            <marker id="mEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+            </marker>
+            <marker id="mAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+            </marker>
+          </defs>
+
+          <!-- Background Zone Labels -->
+          <rect x="16" y="128" width="236" height="184" rx="14" fill="rgba(167,139,250,0.06)" stroke="rgba(167,139,250,0.28)" stroke-dasharray="5 5"/>
+          <text x="30" y="150" fill="#c4b5fd" font-size="11.5" font-weight="700">运营商 5G 网络 / 公司内网</text>
+
+          <rect x="614" y="128" width="250" height="184" rx="14" fill="rgba(52,211,153,0.06)" stroke="rgba(52,211,153,0.28)" stroke-dasharray="5 5"/>
+          <text x="628" y="150" fill="#6ee7b7" font-size="11.5" font-weight="700">家里内网 (路由器 NAT 后方)</text>
+
+          <!-- Control Plane Server (Top Center) -->
+          <g id="nodeControl">
+            <rect x="330" y="16" width="220" height="68" rx="12" fill="rgba(34,211,238,0.12)" stroke="#22d3ee" stroke-width="1.6"/>
+            <text x="440" y="42" text-anchor="middle" fill="#67e8f9" font-size="13" font-weight="800">Tailscale 协调服务器</text>
+            <text x="440" y="63" text-anchor="middle" fill="#94a3b8" font-size="11">交换公钥与外网坐标（不经手数据）</text>
+          </g>
+
+          <!-- Control plane dashed lines -->
+          <path d="M 134 176 Q 220 68 326 52" fill="none" stroke="rgba(34,211,238,0.45)" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <path d="M 744 176 Q 660 68 554 52" fill="none" stroke="rgba(34,211,238,0.45)" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <text x="220" y="92" fill="#67e8f9" font-size="10.5">① 上报公网端口 + 公钥</text>
+          <text x="655" y="92" text-anchor="middle" fill="#67e8f9" font-size="10.5">① 上报公网端口 + 公钥</text>
+
+          <!-- iPhone Node -->
+          <rect x="34" y="176" width="160" height="114" rx="12" fill="rgba(17,26,46,0.9)" stroke="#a78bfa" stroke-width="1.8"/>
+          <text x="114" y="204" text-anchor="middle" fill="#f8fafc" font-size="13.5" font-weight="800">📱 iPhone (Rex)</text>
+          <text x="114" y="226" text-anchor="middle" fill="#c4b5fd" font-size="11">Tailscale 虚拟 IP</text>
+          <text x="114" y="246" text-anchor="middle" fill="#22d3ee" font-size="11.5" font-family="monospace">100.64.12.9</text>
+          <text x="114" y="272" text-anchor="middle" fill="#94a3b8" font-size="10">本地: 5G 移动 NAT</text>
+
+          <!-- Phone NAT Gate -->
+          <rect x="210" y="202" width="32" height="62" rx="6" fill="rgba(245,158,11,0.18)" stroke="#f59e0b" stroke-width="1.4"/>
+          <text x="226" y="237" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="800">NAT</text>
+
+          <!-- Home NAT Gate -->
+          <rect x="626" y="202" width="32" height="62" rx="6" fill="rgba(245,158,11,0.18)" stroke="#f59e0b" stroke-width="1.4"/>
+          <text x="642" y="237" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="800">NAT</text>
+
+          <!-- MacBook + tsnet Node -->
+          <rect x="674" y="176" width="174" height="114" rx="12" fill="rgba(17,26,46,0.9)" stroke="#34d399" stroke-width="1.8"/>
+          <text x="761" y="202" text-anchor="middle" fill="#f8fafc" font-size="13.5" font-weight="800">💻 Mac Rex Server</text>
+          <text x="761" y="222" text-anchor="middle" fill="#6ee7b7" font-size="10.8" font-weight="700">内嵌 tsnet 独立节点</text>
+          <text x="761" y="244" text-anchor="middle" fill="#22d3ee" font-size="11.5" font-family="monospace">100.88.14.27</text>
+          <text x="761" y="268" text-anchor="middle" fill="#94a3b8" font-size="10">物理内网: 192.168.1.42</text>
+
+          <!-- CASE A: Direct P2P WireGuard Tunnel -->
+          <g id="svgCaseP2P">
+            <line x1="246" y1="233" x2="620" y2="233" stroke="#34d399" stroke-width="4" class="dash-flow" marker-end="url(#mEmerald)"/>
+            <rect x="328" y="206" width="212" height="52" rx="10" fill="rgba(6,78,59,0.92)" stroke="#34d399" stroke-width="1.5"/>
+            <text x="434" y="228" text-anchor="middle" fill="#6ee7b7" font-size="12.5" font-weight="800">⚡ WireGuard 点对点直连隧道</text>
+            <text x="434" y="247" text-anchor="middle" fill="#e2e8f0" font-size="10.5">双方同时发 UDP 包打洞成功 · 端到端加密</text>
+          </g>
+
+          <!-- CASE B: DERP Relay Fallback -->
+          <g id="svgCaseDERP" style="display:none;">
+            <!-- Blocked direct line -->
+            <line x1="246" y1="258" x2="620" y2="258" stroke="rgba(251,113,133,0.45)" stroke-width="2" stroke-dasharray="4 4"/>
+            <text x="434" y="276" text-anchor="middle" fill="#fb7185" font-size="11" font-weight="700">✖ 严格企业防火墙拦截 UDP，打洞失败</text>
+
+            <!-- DERP Node -->
+            <rect x="348" y="136" width="176" height="66" rx="12" fill="rgba(245,158,11,0.16)" stroke="#f59e0b" stroke-width="1.8"/>
+            <text x="436" y="162" text-anchor="middle" fill="#fcd34d" font-size="12.5" font-weight="800">🛰️ DERP 中继服务器</text>
+            <text x="436" y="182" text-anchor="middle" fill="#e2e8f0" font-size="10.5">只转发密文 · 自己根本解不开</text>
+
+            <!-- Relay paths -->
+            <path d="M 244 226 Q 290 174 344 169" fill="none" stroke="#f59e0b" stroke-width="3.2" class="dash-flow" marker-end="url(#mAmber)"/>
+            <path d="M 526 169 Q 580 174 622 226" fill="none" stroke="#f59e0b" stroke-width="3.2" class="dash-flow" marker-end="url(#mAmber)"/>
+            <text x="275" y="175" fill="#fcd34d" font-size="10">HTTPS/443</text>
+            <text x="588" y="175" fill="#fcd34d" font-size="10">HTTPS/443</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="tunnel-explain">
+        <div class="metric-box" id="tunnelStory">
+          <h4 style="margin:0 0 8px; color:var(--emerald); font-size:0.98rem;">🚀 场景 A：UDP 打洞直连（优先自动尝试）</h4>
+          <p style="margin:0; font-size:0.9rem; line-height:1.72;">
+            就像两个身处不同封闭小区的人想互传纸条：保安（NAT）不让外人主动敲门，但允许里面的人往外寄信。于是手机和 Mac 先向「协调服务器」报备自己的出口坐标，然后<strong>约定在同一时刻向对方坐标发一个 UDP 数据包</strong>——两边的保安都以为「这是我家主子主动联系的朋友回信」，于是双双放行！从此建立高速 <strong>WireGuard 加密直连隧道</strong>。
+          </p>
+        </div>
+        <div class="metric-box" id="tunnelMetrics">
+          <div class="metric-row"><span class="metric-label">数据路径</span><span class="metric-val" style="color:var(--emerald);">iPhone ⇄ Mac 直连</span></div>
+          <div class="metric-row"><span class="metric-label">典型延迟</span><span class="metric-val">~15–35 ms（极速）</span></div>
+          <div class="metric-row"><span class="metric-label">传输加密</span><span class="metric-val">WireGuard 端到端</span></div>
+          <div class="metric-row"><span class="metric-label">路由器端口转发</span><span class="metric-val" style="color:var(--emerald);">0 配置（完全不需要）</span></div>
+        </div>
+      </div>
+    </div>
+
+    <details class="tech-card">
+      <summary>
+        <span>🔧 硬核技术对照卡：为什么叫 <code>tsnet</code>？Control Plane vs Data Plane 分离</span>
+        <span class="chev">▸</span>
+      </summary>
+      <div class="tech-card-body">
+        <ul>
+          <li><strong>控制面（Control Plane）与数据面（Data Plane）分离：</strong> Tailscale 协调服务器只负责身份认证、分发节点公钥与端点信息，<strong>绝不接触你的业务私钥，也不解密你的流量</strong>。</li>
+          <li><strong>为什么 Rex 用内嵌 <code>tsnet</code> 而不是蹭系统级 Tailscale？</strong> <code>tsnet</code> 是用户态网络栈（基于 gVisor netstack），直接作为库嵌入在 Rex Server 进程里。好处极大：Mac 上即使没装系统级 Tailscale 客户端，Rex Server 也能独立作为一台名为 <code>*-rex</code> 的 Tailscale 节点上线，并且只把 Rex 自己的 HTTPS 端口暴露给 Tailnet，不暴露电脑上其他任何端口！</li>
+          <li><strong>DERP 的保密性：</strong> 哪怕在最苛刻的公司防火墙里被迫走 DERP（Designated Encrypted Relay for Packets），数据包进入 DERP 前就已经被 WireGuard 用通信双方的密钥加密，DERP 看到的只是一坨乱码。</li>
+        </ul>
+      </div>
+    </details>
+  </section>
+
+  <!-- ==================== SECTION 3: MAGICDNS & HTTPS CERTS ==================== -->
+  <section class="chapter" id="dns-https">
+    <div class="chapter-head">
+      <div class="chapter-kicker">Part 03 · MagicDNS &amp; Automatic TLS</div>
+      <h2>第三部分：核心答疑——为什么必须去 <code>admin/dns</code> 开两个开关？</h2>
+      <p class="chapter-intro">
+        很多新手第一次配置 Rex 远程访问时最困惑的一步就是：为什么文档要求我去 <code>console.tailscale.com/admin/dns</code> 打开 <strong>MagicDNS</strong> 和 <strong>HTTPS Certificates</strong> 这两个开关？少开一个不行吗？直接在下面的模拟控制台里拨动开关，亲眼看看会出什么事！
+      </p>
+    </div>
+
+    <div class="demo-card" style="padding:18px;">
+      <div class="ts-console">
+        <div class="ts-bar">
+          <div class="ts-dots">
+            <i style="background:#fb7185;"></i>
+            <i style="background:#fbbf24;"></i>
+            <i style="background:#34d399;"></i>
+          </div>
+          <div class="ts-url">🔒 https://login.tailscale.com/admin/dns</div>
+          <span style="font-size:0.74rem;">交互模拟面板</span>
+        </div>
+
+        <div class="ts-body">
+          <!-- Left: Two Real Switches -->
+          <div>
+            <div class="ts-switch-card" id="cardMagicDNS">
+              <div class="ts-switch-top">
+                <div>
+                  <h3 class="ts-switch-title">开关 1：MagicDNS</h3>
+                  <p class="ts-switch-desc">为你的私人 Tailnet 分配专属内网域名后缀（如 <code>.taild3cc0d.ts.net</code>），自动把好记的机器名解析为 <code>100.x.y.z</code> 虚拟 IP。</p>
+                </div>
+                <button class="toggle-switch" id="swMagicDNS" type="button" role="switch" aria-checked="false" aria-label="开关 MagicDNS"></button>
+              </div>
+              <div class="ts-note" id="noteMagicDNS">
+                当前关闭：你的 Rex 节点只有一串冰冷的虚拟 IP（<code>100.88.14.27</code>），既不好记，也<strong>无法申请正规域名 HTTPS 证书</strong>。
+              </div>
+            </div>
+
+            <div class="ts-switch-card" id="cardHTTPS">
+              <div class="ts-switch-top">
+                <div>
+                  <h3 class="ts-switch-title">开关 2：HTTPS Certificates</h3>
+                  <p class="ts-switch-desc">允许 Tailscale 节点通过 <strong>ACME DNS-01</strong> 验证，自动向 <strong>Let's Encrypt</strong> 免费领取全球受信任的正规 TLS 证书。</p>
+                </div>
+                <button class="toggle-switch" id="swHTTPS" type="button" role="switch" aria-checked="false" aria-label="开关 HTTPS Certificates"></button>
+              </div>
+              <div class="ts-note" id="noteHTTPS">
+                当前关闭：没有正规 TLS 证书，iPhone 的苹果安全策略（iOS ATS）会直接拦下连接并报错！
+              </div>
+            </div>
+
+            <div class="btn-row" style="margin-top:12px;">
+              <button class="btn primary" id="btnBothOn" type="button">✨ 一键全开（推荐正确配置）</button>
+              <button class="btn" id="btnBothOff" type="button">全部关闭</button>
+            </div>
+          </div>
+
+          <!-- Right: Live Diagnostic Readout -->
+          <div class="diag-panel">
+            <div class="diag-heading">
+              <span>📡 实时连通性诊断</span>
+              <span class="status-chip dead" id="diagOverall"><span class="status-dot"></span>手机无法安全连接</span>
+            </div>
+
+            <div class="diag-item">
+              <div class="diag-label">1. 节点访问地址（Node Endpoint）</div>
+              <div class="diag-val warn" id="diagAddr">http://100.88.14.27 （仅裸 IP，无域名）</div>
+            </div>
+
+            <div class="diag-item">
+              <div class="diag-label">2. DNS 隐私范围</div>
+              <div class="diag-val" id="diagScope">未启用 MagicDNS 解析</div>
+            </div>
+
+            <div class="diag-item">
+              <div class="diag-label">3. iPhone / iOS ATS 安全策略检查</div>
+              <div class="diag-val bad" id="diagATS">❌ 拦截报错：iOS 默认禁止明文 HTTP 或不受信任的自签名证书</div>
+            </div>
+
+            <div class="diag-item">
+              <div class="diag-label">4. 为什么不用开公网 80/443 端口也能拿证书？</div>
+              <div class="diag-val" id="diagAcmeSummary" style="font-weight:500; font-size:0.83rem;">打开上方两个开关，查看 ACME DNS-01 自动发证流程 ↓</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACME DNS-01 Mini Pipeline -->
+      <div class="acme-flow" id="acmeFlow">
+        <div class="acme-step" id="acme1">
+          <strong>① Rex 请求证书</strong>
+          内嵌 <code>tsnet</code> 发现需要 HTTPS，向 Let's Encrypt 申请签发域名证书。
+        </div>
+        <div class="acme-step" id="acme2">
+          <strong>② 下发随机暗号</strong>
+          Let's Encrypt 回复：“请往你的 DNS 写一条指定 TXT 记录证明域名归你！”
+        </div>
+        <div class="acme-step" id="acme3">
+          <strong>③ Tailscale 自动写 TXT</strong>
+          Tailscale 控制面自动写入 <code>_acme-challenge</code> TXT 记录，<strong>无需公网开放 80/443 端口</strong>。
+        </div>
+        <div class="acme-step" id="acme4">
+          <strong>④ 领到正规绿锁证书</strong>
+          校验通过！签发受苹果 / 全球系统原生信任的免费 TLS 证书并自动续期。
+        </div>
+      </div>
+    </div>
+
+    <div class="callout emerald">
+      <div class="callout-title">🔒 隐私小贴士：开启 MagicDNS 会把我的电脑暴露到公网吗？</div>
+      <p>
+        <strong>完全不会！</strong> <code>macbook-pro-rex.taild3cc0d.ts.net</code> 的真实虚拟 IP（<code>100.88.14.27</code>）只存在于你自己的私人 Tailnet 里，陌生人在公网上根本查不到这个 IP，就算知道了也因为不在你的 Tailnet 里而连不上。唯一短暂出现在公网 DNS 的，仅仅是给 Let's Encrypt 验明正身用的 TXT 校验暗号，验证完即清理。
+      </p>
+    </div>
+
+    <details class="tech-card">
+      <summary>
+        <span>🔧 硬核技术对照卡：iOS ATS、CGNAT <code>100.64.0.0/10</code> 与 DNS-01 挑战</span>
+        <span class="chev">▸</span>
+      </summary>
+      <div class="tech-card-body">
+        <ul>
+          <li><strong>什么是 <code>100.64.0.0/10</code>？</strong> Tailscale 分配的虚拟 IP 来自 RFC 6598 保留的运营商级 NAT（CGNAT）地址段，不会与家庭路由器常用的 <code>192.168.x.x</code> 或公司内网 <code>10.x.x.x</code> 冲突。</li>
+          <li><strong>为什么 iOS 特别在意 HTTPS 证书？</strong> 苹果的 <strong>ATS（App Transport Security）</strong> 强制要求 App 发起的 HTTPS 连接必须使用受系统根证书信任的 CA 证书，且证书域名（SAN）必须与请求主机名一致。普通用户自签名证书会被 iOS 拦截，而 MagicDNS + Let's Encrypt 完美合规。</li>
+          <li><strong>HTTP-01 vs DNS-01：</strong> 传统网站拿免费证书用 HTTP-01，必须让 Let's Encrypt 服务器从公网访问你的 80 端口；但家里 Mac 藏在 NAT 后面没有公网端口，所以 <strong>DNS-01</strong>（通过 DNS TXT 记录验证域名控制权）是内网服务自动获取正规 HTTPS 证书的绝配！</li>
+        </ul>
+      </div>
+    </details>
+  </section>
+
+  <!-- ==================== SECTION 4: 6-STEP ANIMATED SIMULATOR ==================== -->
+  <section class="chapter" id="full-flow">
+    <div class="chapter-head">
+      <div class="chapter-kicker">Part 04 · End-to-End Packet Journey</div>
+      <h2>第四部分：全流程动画模拟器——从扫码到敲出第一行 <code>ls</code> 命令</h2>
+      <p class="chapter-intro">
+        现在把前面所有拼图连成一条完整的线！点击下方 <strong>「上一步 / 下一步」</strong> 或 <strong>「▶ 自动播放」</strong>，追踪一次完整的远程控制旅程中，每一个数据包到底经过了哪里、怎么验证身份、又怎么把字符实时送进 Mac 终端。
+      </p>
+    </div>
+
+    <div class="demo-card">
+      <div class="demo-header">
+        <div class="demo-title"><span class="demo-dot"></span>端到端网络数据包旅程（Step 1 → Step 6）</div>
+        <div class="btn-row">
+          <button class="btn" id="stepPrev" type="button">← 上一步</button>
+          <button class="btn primary" id="stepNext" type="button">下一步 →</button>
+          <button class="btn success" id="stepAuto" type="button">▶ 自动播放</button>
+        </div>
+      </div>
+
+      <!-- 6 Step Pills -->
+      <div class="step-pills" id="stepPills">
+        <button class="step-pill active" data-step="1" type="button"><span class="sp-num">STEP 01</span><span class="sp-title">启动与注册</span></button>
+        <button class="step-pill" data-step="2" type="button"><span class="sp-num">STEP 02</span><span class="sp-title">域名与证书</span></button>
+        <button class="step-pill" data-step="3" type="button"><span class="sp-num">STEP 03</span><span class="sp-title">无密码扫码</span></button>
+        <button class="step-pill" data-step="4" type="button"><span class="sp-num">STEP 04</span><span class="sp-title">建立隧道</span></button>
+        <button class="step-pill" data-step="5" type="button"><span class="sp-num">STEP 05</span><span class="sp-title">WhoIs 鉴权</span></button>
+        <button class="step-pill" data-step="6" type="button"><span class="sp-num">STEP 06</span><span class="sp-title">敲 ls 实时同步</span></button>
+      </div>
+
+      <!-- Animated Full Topology SVG -->
+      <div class="svg-stage">
+        <svg id="flowSvg" viewBox="0 0 900 350" aria-label="Rex 远程操控全流程网络拓扑动画">
+          <defs>
+            <marker id="fCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/>
+            </marker>
+            <marker id="fEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+            </marker>
+            <marker id="fAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+            </marker>
+            <marker id="fViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+            </marker>
+          </defs>
+
+          <!-- Static subtle guide lines -->
+          <path d="M 190 220 L 350 220" stroke="rgba(148,163,184,0.16)" stroke-width="2" fill="none"/>
+          <path d="M 550 220 L 680 220" stroke="rgba(148,163,184,0.16)" stroke-width="2" fill="none"/>
+          <path d="M 120 156 Q 210 72 344 72" stroke="rgba(148,163,184,0.16)" stroke-width="1.8" stroke-dasharray="4 4" fill="none"/>
+          <path d="M 760 156 Q 665 72 556 72" stroke="rgba(148,163,184,0.16)" stroke-width="1.8" stroke-dasharray="4 4" fill="none"/>
+          <path d="M 556 72 L 690 72" stroke="rgba(148,163,184,0.16)" stroke-width="1.8" stroke-dasharray="4 4" fill="none"/>
+
+          <!-- Dynamic Active Paths (Controlled by JS per step) -->
+          <g id="activeLinks"></g>
+
+          <!-- NODE 1: Tailscale Control Plane & MagicDNS (Top Center) -->
+          <g id="fNodeControl" class="svg-node">
+            <rect x="348" y="24" width="208" height="86" rx="14" fill="rgba(17,26,46,0.94)" stroke="#22d3ee" stroke-width="1.8"/>
+            <text x="452" y="52" text-anchor="middle" fill="#67e8f9" font-size="13" font-weight="800">☁️ Tailscale 控制面</text>
+            <text x="452" y="74" text-anchor="middle" fill="#e2e8f0" font-size="11">节点注册 · MagicDNS · 身份表</text>
+            <text x="452" y="94" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">*.taild3cc0d.ts.net</text>
+          </g>
+
+          <!-- NODE 2: Let's Encrypt CA (Top Right) -->
+          <g id="fNodeCA" class="svg-node">
+            <rect x="694" y="24" width="186" height="86" rx="14" fill="rgba(17,26,46,0.94)" stroke="#f59e0b" stroke-width="1.8"/>
+            <text x="787" y="52" text-anchor="middle" fill="#fcd34d" font-size="13" font-weight="800">📜 Let's Encrypt CA</text>
+            <text x="787" y="74" text-anchor="middle" fill="#e2e8f0" font-size="11">ACME DNS-01 验真</text>
+            <text x="787" y="94" text-anchor="middle" fill="#94a3b8" font-size="10">签发正规免费 TLS 证书</text>
+          </g>
+
+          <!-- NODE 3: iPhone (Bottom Left) -->
+          <g id="fNodePhone" class="svg-node">
+            <rect x="20" y="158" width="174" height="140" rx="16" fill="rgba(17,26,46,0.95)" stroke="#a78bfa" stroke-width="1.8"/>
+            <text x="107" y="188" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="800">📱 iPhone 5G</text>
+            <text x="107" y="210" text-anchor="middle" fill="#c4b5fd" font-size="11">Rex iOS + Tailscale</text>
+            <rect x="36" y="224" width="142" height="58" rx="8" fill="rgba(7,12,24,0.8)" stroke="rgba(167,139,250,0.35)"/>
+            <text id="phoneScreen1" x="107" y="247" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="monospace">等待配对...</text>
+            <text id="phoneScreen2" x="107" y="267" text-anchor="middle" fill="#6ee7b7" font-size="10" font-family="monospace"></text>
+          </g>
+
+          <!-- NODE 4: WireGuard Tunnel / DERP (Bottom Center) -->
+          <g id="fNodeTunnel" class="svg-node">
+            <rect x="350" y="168" width="202" height="118" rx="16" fill="rgba(6,78,59,0.28)" stroke="#34d399" stroke-width="1.8"/>
+            <text x="451" y="198" text-anchor="middle" fill="#6ee7b7" font-size="13.5" font-weight="800">🔐 WireGuard 加密隧道</text>
+            <text x="451" y="220" text-anchor="middle" fill="#e2e8f0" font-size="11">UDP 打洞直连 / DERP 中继</text>
+            <text id="tunnelBadgeTxt" x="451" y="246" text-anchor="middle" fill="#22d3ee" font-size="10.5" font-family="monospace">双层保护: WireGuard + TLS</text>
+            <text x="451" y="268" text-anchor="middle" fill="#94a3b8" font-size="10">公网窃听者只看得到乱码</text>
+          </g>
+
+          <!-- NODE 5: MacBook Rex Server (Bottom Right) -->
+          <g id="fNodeMac" class="svg-node">
+            <rect x="684" y="158" width="196" height="140" rx="16" fill="rgba(17,26,46,0.95)" stroke="#34d399" stroke-width="1.8"/>
+            <text x="782" y="186" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="800">💻 家里 MacBook</text>
+            <text x="782" y="206" text-anchor="middle" fill="#6ee7b7" font-size="11">Rex Server + 内嵌 tsnet</text>
+            <rect x="700" y="220" width="164" height="62" rx="8" fill="rgba(7,12,24,0.8)" stroke="rgba(52,211,153,0.35)"/>
+            <text id="macScreen1" x="782" y="243" text-anchor="middle" fill="#22d3ee" font-size="10.5" font-family="monospace">PTY / zsh 就绪</text>
+            <text id="macScreen2" x="782" y="265" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">WhoIs 零信任守护中</text>
+          </g>
+
+          <!-- Animated glowing packet circle (moved along path via JS) -->
+          <g id="packetLayer"></g>
+        </svg>
+      </div>
+
+      <!-- Step Explanation + Live Payload Preview -->
+      <div class="step-detail-grid">
+        <div class="step-story">
+          <h3 id="stepTitle">Step 1：启动与节点注册</h3>
+          <p id="stepPlain"></p>
+          <div class="step-tech-pill" id="stepTech"></div>
+        </div>
+        <div class="step-preview">
+          <div class="preview-head">
+            <span id="previewTag">💻 Mac 终端 / 网络事件日志</span>
+            <span id="previewStepBadge" style="color:#22d3ee;">1 / 6</span>
+          </div>
+          <div class="preview-body" id="previewLog"></div>
+        </div>
+      </div>
+    </div>
+
+    <details class="tech-card">
+      <summary>
+        <span>🔧 硬核技术对照卡：为什么二维码里「没有密码和私钥」却依然超安全？</span>
+        <span class="chev">▸</span>
+      </summary>
+      <div class="tech-card-body">
+        <ul>
+          <li><strong>传统配对的隐患：</strong> 很多远程工具会在二维码里塞入明文 Token 或 API Key——万一二维码截图泄露，陌生人扫了就能控制你的电脑。</li>
+          <li><strong>Rex 的零信任 <code>WhoIs</code> 机制：</strong> <code>rex server tailscale pair</code> 生成的二维码里<strong>只有节点 HTTPS URL</strong>（如 <code>https://macbook-pro-rex.taild3cc0d.ts.net</code>）。哪怕别人偷拍了你的二维码，他根本连不进你的 Tailnet；就算连进了同一个 Tailnet，当 HTTPS 请求抵达 <code>tsnet</code> 时，Rex Server 会调用 Tailscale 的 <code>LocalClient.WhoIs(req.RemoteAddr)</code>，通过底层 WireGuard 加密通道的密码学身份反查发起请求的账号！</li>
+          <li><strong>严格单人隔离：</strong> 默认情况下，Rex Server <strong>只放行与自己归属同一 Tailscale 账号的设备</strong>。即使是团队共享 Tailnet 里的其他同事，默认也会直接 403 拒绝——除非你在启动时显式加上 <code>--allow-tailnet-members</code> 参数。</li>
+        </ul>
+      </div>
+    </details>
+  </section>
+
+  <!-- ==================== SECTION 5: COMPARISON TABLE ==================== -->
+  <section class="chapter" id="compare">
+    <div class="chapter-head">
+      <div class="chapter-kicker">Part 05 · Summary Comparison</div>
+      <h2>第五部分：一图对比总结——传统 SSH 远程 vs Rex + Tailscale</h2>
+      <p class="chapter-intro">
+        把学完的所有知识点收拢到这一张表里。你一眼就能看出，为什么用过 Rex 远程操控的人，很难再回头折腾传统的公网端口转发 + SSH 了。
+      </p>
+    </div>
+
+    <div class="table-wrap">
+      <table class="compare">
+        <thead>
+          <tr>
+            <th>对比维度</th>
+            <th>传统 SSH 远程连接</th>
+            <th class="rex-col">Rex + 内嵌 Tailscale (tsnet)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>公网 IP / 端口转发</td>
+            <td><span class="tag-bad">折腾</span> 需要公网 IP + 路由器端口转发，或自购云服务器搭 <code>frp</code> 反向代理。</td>
+            <td class="rex-cell"><span class="tag-good">零配置</span> 内嵌 <code>tsnet</code> 自动 UDP 打洞直连，不行自动切加密 DERP 中继，无需改路由器。</td>
+          </tr>
+          <tr>
+            <td>SSH 密钥 / 密码管理</td>
+            <td><span class="tag-bad">繁琐</span> 手机和电脑都要生成、拷贝公钥，维护 <code>authorized_keys</code>，换设备又要重配。</td>
+            <td class="rex-cell"><span class="tag-good">免密码</span> 扫码仅传 URL，鉴权直接复用 Tailscale 密码学身份 + <code>WhoIs</code> 反查。</td>
+          </tr>
+          <tr>
+            <td>断网 / 关窗任务存活</td>
+            <td><span class="tag-bad">易中断</span> 网络一抖 SSH 断线，任务直接挂掉（除非自己额外学并用 <code>tmux</code> / <code>screen</code>）。</td>
+            <td class="rex-cell"><span class="tag-good">原生常驻</span> C/S 解耦架构，后台 Rex Server 托管全部 PTY 与进程，随时断线重连恢复现场。</td>
+          </tr>
+          <tr>
+            <td>HTTPS / TLS 证书配置</td>
+            <td><span class="tag-bad">门槛高</span> 自建 Web 终端需买域名、配 Nginx、折腾 Certbot 续期，还常卡在 80 端口。</td>
+            <td class="rex-cell"><span class="tag-good">全自动</span> 打开 MagicDNS + HTTPS 开关后，DNS-01 自动领 Let's Encrypt 证书并自动续期。</td>
+          </tr>
+          <tr>
+            <td>手机端操作体验</td>
+            <td><span class="tag-bad">割裂</span> 小屏幕切分屏、滚历史、看 AI Agent 长输出很痛苦，键盘遮挡且常掉线重登。</td>
+            <td class="rex-cell"><span class="tag-good">多端同步</span> 专为多端设计，Mac 与 iPhone 共享同一个实时终端会话，切换设备无缝衔接。</td>
+          </tr>
+          <tr>
+            <td>网络暴露面与安全性</td>
+            <td><span class="tag-bad">高风险</span> 公网开放 22 端口每天会被全网脚本暴力扫描；需要额外配 Fail2ban 防护。</td>
+            <td class="rex-cell"><span class="tag-good">零公网暴露</span> 公网完全扫不到端口；WireGuard + HTTPS 双重加密 + 默认仅限本人账号访问。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="summary-box">
+      <h3>🧠 一句话复盘记忆卡（关掉网页也能记住）</h3>
+      <p style="margin:0 0 8px; font-size:0.95rem;">
+        下次再有人问你 Rex 手机远程控制电脑的原理，你只要顺着下面这 6 块积木讲出来，就是妥妥的计算机网络明白人：
+      </p>
+      <div class="summary-chain">
+        <span class="chain-item">① C/S 解耦保活 PTY</span>
+        <span class="chain-arrow">→</span>
+        <span class="chain-item">② 内嵌 tsnet 变独立节点</span>
+        <span class="chain-arrow">→</span>
+        <span class="chain-item">③ WireGuard 打洞 / DERP 穿透</span>
+        <span class="chain-arrow">→</span>
+        <span class="chain-item">④ MagicDNS 起内网域名</span>
+        <span class="chain-arrow">→</span>
+        <span class="chain-item">⑤ DNS-01 自动领 HTTPS 证书</span>
+        <span class="chain-arrow">→</span>
+        <span class="chain-item">⑥ WhoIs 零信任认人放行</span>
+      </div>
+      <p style="margin:8px 0 0; font-size:0.88rem; color:var(--muted);">
+        每一层都在解决一个真实的计算机网络痛点——它们严丝合缝地咬合在一起，才换来了你手机「一扫码、秒连回家、不断线」的丝滑体验。
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span>✍️ little-carrrot-errr · 技术手札 · 《彻底搞懂 Rex 终端远程操控》</span>
+    <div class="btn-row">
+      <a href="#top" class="btn" id="backToTop">↑ 回到顶部</a>
+      <a href="/" class="btn" id="footerHomeLink">← 返回个人主页</a>
+    </div>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ==================== 0. UTILITIES: PROGRESS, THEME, SMART HOME LINK, TOAST ==================== */
+  var progressBar = document.getElementById('progressBar');
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('show');
+    }, 3200);
+  }
+
+  function updateProgress() {
+    var doc = document.documentElement;
+    var scrollTop = window.scrollY || doc.scrollTop;
+    var height = doc.scrollHeight - doc.clientHeight;
+    var pct = height > 0 ? Math.min(100, Math.max(0, (scrollTop / height) * 100)) : 0;
+    progressBar.style.width = pct.toFixed(1) + '%';
+  }
+  window.addEventListener('scroll', updateProgress, { passive: true });
+  updateProgress();
+
+  // Smart home link fallback for local file:// viewing
+  function setupHomeLink(el) {
+    if (!el) return;
+    if (window.location.protocol === 'file:') {
+      el.addEventListener('click', function (e) {
+        e.preventDefault();
+        window.location.href = '../../index.html';
+      });
+    }
+  }
+  setupHomeLink(document.getElementById('backHomeLink'));
+  setupHomeLink(document.getElementById('footerHomeLink'));
+
+  document.getElementById('backToTop').addEventListener('click', function (e) {
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  // Theme toggle (dark default)
+  var themeBtn = document.getElementById('themeToggle');
+  var root = document.documentElement;
+  function applyTheme(theme) {
+    root.setAttribute('data-theme', theme);
+    themeBtn.textContent = theme === 'dark' ? '☀️ 亮色' : '🌙 暗色';
+    try { localStorage.setItem('rex-blog-theme', theme); } catch (e) {}
+  }
+  try {
+    var saved = localStorage.getItem('rex-blog-theme');
+    if (saved === 'light' || saved === 'dark') applyTheme(saved);
+  } catch (e) {}
+  themeBtn.addEventListener('click', function () {
+    var cur = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+
+  // Active nav highlight on scroll
+  var sections = Array.prototype.slice.call(document.querySelectorAll('section.chapter'));
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav-links a, .mobile-nav a'));
+  function updateActiveNav() {
+    var scrollPos = window.scrollY + 130;
+    var currentId = sections[0] ? sections[0].id : '';
+    for (var i = 0; i < sections.length; i++) {
+      if (sections[i].offsetTop <= scrollPos) {
+        currentId = sections[i].id;
+      }
+    }
+    navLinks.forEach(function (a) {
+      var target = a.getAttribute('href').replace('#', '');
+      a.classList.toggle('active', target === currentId);
+    });
+  }
+  window.addEventListener('scroll', updateActiveNav, { passive: true });
+  updateActiveNav();
+
+  /* ==================== 1. SECTION 0: VOCABULARY FLIP CARDS ==================== */
+  var vocabCards = Array.prototype.slice.call(document.querySelectorAll('.vocab-card'));
+  function setCardState(card, flipped) {
+    card.setAttribute('data-flipped', String(flipped));
+    card.setAttribute('aria-pressed', String(flipped));
+    card.classList.toggle('flipped', flipped);
+    var body = card.querySelector('.vocab-body');
+    var pill = card.querySelector('.vocab-mode-pill');
+    if (flipped) {
+      body.textContent = body.getAttribute('data-tech');
+      pill.textContent = '计算机专业定义';
+    } else {
+      body.textContent = body.getAttribute('data-plain');
+      pill.textContent = '生活大白话';
+    }
+  }
+  vocabCards.forEach(function (card) {
+    card.addEventListener('click', function () {
+      var isFlipped = card.getAttribute('data-flipped') === 'true';
+      setCardState(card, !isFlipped);
+    });
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        var isFlipped = card.getAttribute('data-flipped') === 'true';
+        setCardState(card, !isFlipped);
+      }
+    });
+  });
+  document.getElementById('vocabAllPlain').addEventListener('click', function () {
+    vocabCards.forEach(function (c) { setCardState(c, false); });
+  });
+  document.getElementById('vocabAllTech').addEventListener('click', function () {
+    vocabCards.forEach(function (c) { setCardState(c, true); });
+  });
+
+  /* ==================== 2. SECTION 1: C/S ARCHITECTURE SIMULATOR ==================== */
+  var csState = {
+    tradAlive: true,
+    macConnected: true,
+    phoneConnected: true,
+    stepTick: 3
+  };
+
+  var paneTrad = document.getElementById('paneTrad');
+  var statusTrad = document.getElementById('statusTrad');
+  var tradUI = document.getElementById('tradUI');
+  var tradUIState = document.getElementById('tradUIState');
+  var tradLink = document.getElementById('tradLink');
+  var tradSignalTxt = document.getElementById('tradSignalTxt');
+  var tradTask = document.getElementById('tradTask');
+  var tradTaskState = document.getElementById('tradTaskState');
+  var termTrad = document.getElementById('termTrad');
+
+  var statusRex = document.getElementById('statusRex');
+  var rexMacUI = document.getElementById('rexMacUI');
+  var rexMacState = document.getElementById('rexMacState');
+  var rexMacLink = document.getElementById('rexMacLink');
+  var rexPhoneUI = document.getElementById('rexPhoneUI');
+  var rexPhoneState = document.getElementById('rexPhoneState');
+  var rexPhoneLink = document.getElementById('rexPhoneLink');
+  var rexTaskState = document.getElementById('rexTaskState');
+  var termRex = document.getElementById('termRex');
+
+  function renderCS(eventMsg) {
+    // Traditional terminal render
+    if (csState.tradAlive) {
+      paneTrad.classList.remove('highlight-dead');
+      statusTrad.className = 'status-chip alive';
+      statusTrad.innerHTML = '<span class="status-dot"></span>任务运行中';
+      tradUI.setAttribute('stroke', '#22d3ee');
+      tradUI.setAttribute('opacity', '1');
+      tradUIState.textContent = '● 打开中';
+      tradUIState.setAttribute('fill', '#34d399');
+      tradLink.setAttribute('stroke', '#94a3b8');
+      tradLink.setAttribute('marker-end', 'url(#arrGray)');
+      tradSignalTxt.textContent = '直接持有';
+      tradSignalTxt.setAttribute('fill', '#94a3b8');
+      tradTask.setAttribute('stroke', '#34d399');
+      tradTask.setAttribute('fill', 'rgba(52,211,153,0.1)');
+      tradTaskState.textContent = '⚡ 正在重构代码...';
+      tradTaskState.setAttribute('fill', '#34d399');
+    } else {
+      paneTrad.classList.add('highlight-dead');
+      statusTrad.className = 'status-chip dead';
+      statusTrad.innerHTML = '<span class="status-dot"></span>进程已强制中止';
+      tradUI.setAttribute('stroke', '#fb7185');
+      tradUI.setAttribute('opacity', '0.4');
+      tradUIState.textContent = '✖ 窗口已关';
+      tradUIState.setAttribute('fill', '#fb7185');
+      tradLink.setAttribute('stroke', '#fb7185');
+      tradLink.setAttribute('marker-end', 'url(#arrRed)');
+      tradSignalTxt.textContent = 'SIGHUP!';
+      tradSignalTxt.setAttribute('fill', '#fb7185');
+      tradTask.setAttribute('stroke', '#fb7185');
+      tradTask.setAttribute('fill', 'rgba(251,113,133,0.12)');
+      tradTaskState.textContent = '💀 任务中断，进度丢失';
+      tradTaskState.setAttribute('fill', '#fb7185');
+    }
+
+    // Rex render
+    rexMacUI.setAttribute('opacity', csState.macConnected ? '1' : '0.42');
+    rexMacState.textContent = csState.macConnected ? '● 已连接' : '○ 窗口已关闭';
+    rexMacState.setAttribute('fill', csState.macConnected ? '#34d399' : '#f59e0b');
+    rexMacLink.setAttribute('opacity', csState.macConnected ? '1' : '0.18');
+
+    rexPhoneUI.setAttribute('opacity', csState.phoneConnected ? '1' : '0.42');
+    rexPhoneState.textContent = csState.phoneConnected ? '● 已连接' : '○ 切后台断网';
+    rexPhoneState.setAttribute('fill', csState.phoneConnected ? '#34d399' : '#f59e0b');
+    rexPhoneLink.setAttribute('opacity', csState.phoneConnected ? '1' : '0.18');
+
+    rexTaskState.textContent = '⚡ 后台持续运行 (' + csState.stepTick + '/12)';
+    statusRex.className = 'status-chip alive';
+    statusRex.innerHTML = '<span class="status-dot"></span>Server 持久在线';
+
+    if (eventMsg === 'closeMac') {
+      termTrad.innerHTML =
+        '<span class="t-cyan">$ claude "重构支付模块并跑完单测"</span>\n' +
+        '<span class="t-err">[SIGHUP] 终端窗口关闭 → 内核向 zsh 及子进程发送挂断信号！</span>\n' +
+        '<span class="t-err">[EXIT 129] Claude Code 被迫中止，上下文和构建进度全部中断。</span>';
+      termRex.innerHTML =
+        '<span class="t-warn">[Mac App] 本地 server.sock 客户端已断开（窗口关闭）</span>\n' +
+        '<span class="t-ok">[Rex Server] PTY #1 毫发无损！Claude 继续在后台推进测试 (' + csState.stepTick + '/12)...</span>\n' +
+        '<span class="t-cyan">[提示] 手机端依然能看到实时滚动输出，电脑重开即恢复！</span>';
+    } else if (eventMsg === 'dropPhone') {
+      termTrad.innerHTML =
+        (csState.tradAlive
+          ? '<span class="t-cyan">$ claude "重构支付模块并跑完单测"</span>\n<span class="t-dim">[传统终端] 根本不支持手机原生存活接管；如果用 SSH，断网瞬间会话也会卡死断开。</span>'
+          : '<span class="t-err">[传统终端] 窗口已经关了，任务早就阵亡了。</span>');
+      termRex.innerHTML =
+        '<span class="t-warn">[iPhone] 切入后台 / 进电梯 5G 断网，HTTPS 流暂时断开</span>\n' +
+        '<span class="t-ok">[Rex Server] Mac 后台进程纹丝不动，测试已推进到 (' + csState.stepTick + '/12)...</span>\n' +
+        '<span class="t-dim">[缓冲队列] 断网期间产生的新日志已安全缓存在 Rex Server 内存中。</span>';
+    } else if (eventMsg === 'reconnect') {
+      termTrad.innerHTML =
+        (csState.tradAlive
+          ? '<span class="t-cyan">$ claude "重构支付模块并跑完单测"</span>\n<span class="t-ok">[14:02:18] 窗口一直开着，仍在运行中...</span>'
+          : '<span class="t-dim">$ (打开了一个全新的空白终端窗口)</span>\n<span class="t-err">[遗憾] 刚才跑了一半的 Claude 任务已经没法找回，只能从头再来。</span>');
+      termRex.innerHTML =
+        '<span class="t-cyan">[重连成功] Mac (server.sock + UID✓) &amp; iPhone (HTTPS✓) 已重新挂载 PTY #1</span>\n' +
+        '<span class="t-ok">[现场完整还原] 刚才断网期间跑完的测试结果已瞬间同步到屏幕：(' + csState.stepTick + '/12) PASS!</span>\n' +
+        '<span class="t-ok">[零丢失] 所有历史滚动输出与交互光标位置分毫不差！</span>';
+    } else {
+      termTrad.innerHTML =
+        '<span class="t-cyan">$ claude "重构支付模块并跑完单测"</span>\n' +
+        '<span class="t-dim">[14:02:11]</span> 正在分析 18 个源文件...\n' +
+        '<span class="t-ok">[14:02:15]</span> 已修改 checkout.ts，正在执行测试套件 (3/12)...';
+      termRex.innerHTML =
+        '<span class="t-cyan">$ claude "重构支付模块并跑完单测"</span>\n' +
+        '<span class="t-dim">[14:02:11]</span> Rex Server 已托管 PTY #1 (屏幕缓冲同步中)\n' +
+        '<span class="t-ok">[14:02:15]</span> 已修改 checkout.ts，正在执行测试套件 (3/12)...';
+    }
+  }
+
+  document.getElementById('btnCloseMac').addEventListener('click', function () {
+    csState.tradAlive = false;
+    csState.macConnected = false;
+    csState.stepTick = Math.min(12, csState.stepTick + 3);
+    renderCS('closeMac');
+  });
+  document.getElementById('btnDropPhone').addEventListener('click', function () {
+    csState.phoneConnected = false;
+    csState.stepTick = Math.min(12, csState.stepTick + 3);
+    renderCS('dropPhone');
+  });
+  document.getElementById('btnReconnect').addEventListener('click', function () {
+    csState.macConnected = true;
+    csState.phoneConnected = true;
+    csState.stepTick = Math.min(12, csState.stepTick + 2);
+    renderCS('reconnect');
+  });
+  document.getElementById('btnResetCS').addEventListener('click', function () {
+    csState.tradAlive = true;
+    csState.macConnected = true;
+    csState.phoneConnected = true;
+    csState.stepTick = 3;
+    renderCS('reset');
+  });
+
+  /* ==================== 3. SECTION 2: P2P VS DERP TOGGLE ==================== */
+  var tabP2P = document.getElementById('tabP2P');
+  var tabDERP = document.getElementById('tabDERP');
+  var svgCaseP2P = document.getElementById('svgCaseP2P');
+  var svgCaseDERP = document.getElementById('svgCaseDERP');
+  var tunnelStory = document.getElementById('tunnelStory');
+  var tunnelMetrics = document.getElementById('tunnelMetrics');
+
+  function setTunnelMode(mode) {
+    var isP2P = mode === 'p2p';
+    tabP2P.classList.toggle('active', isP2P);
+    tabP2P.setAttribute('aria-selected', String(isP2P));
+    tabDERP.classList.toggle('active', !isP2P);
+    tabDERP.setAttribute('aria-selected', String(!isP2P));
+
+    svgCaseP2P.style.display = isP2P ? '' : 'none';
+    svgCaseDERP.style.display = isP2P ? 'none' : '';
+
+    if (isP2P) {
+      tunnelStory.innerHTML =
+        '<h4 style="margin:0 0 8px; color:var(--emerald); font-size:0.98rem;">🚀 场景 A：UDP 打洞直连（优先自动尝试）</h4>' +
+        '<p style="margin:0; font-size:0.9rem; line-height:1.72;">就像两个身处不同封闭小区的人想互传纸条：保安（NAT）不让外人主动敲门，但允许里面的人往外寄信。于是手机和 Mac 先向「协调服务器」报备自己的出口坐标，然后<strong>约定在同一时刻向对方坐标发一个 UDP 数据包</strong>——两边的保安都以为「这是我家主子主动联系的朋友回信」，于是双双放行！从此建立高速 <strong>WireGuard 加密直连隧道</strong>。</p>';
+      tunnelMetrics.innerHTML =
+        '<div class="metric-row"><span class="metric-label">数据路径</span><span class="metric-val" style="color:var(--emerald);">iPhone ⇄ Mac 直连</span></div>' +
+        '<div class="metric-row"><span class="metric-label">典型延迟</span><span class="metric-val">~15–35 ms（极速）</span></div>' +
+        '<div class="metric-row"><span class="metric-label">传输加密</span><span class="metric-val">WireGuard 端到端</span></div>' +
+        '<div class="metric-row"><span class="metric-label">路由器端口转发</span><span class="metric-val" style="color:var(--emerald);">0 配置（完全不需要）</span></div>';
+    } else {
+      tunnelStory.innerHTML =
+        '<h4 style="margin:0 0 8px; color:var(--amber); font-size:0.98rem;">🛡️ 场景 B：DERP 加密中继（无感自动兜底）</h4>' +
+        '<p style="margin:0; font-size:0.9rem; line-height:1.72;">如果你身处极度严格的公司内网、校园网或某些对称型 NAT 下，防火墙干脆把所有 UDP 流量都封死了，打洞自然会失败。这时 Tailscale 会在毫秒间<strong>自动无缝切换到 DERP 中继服务器</strong>（走最通用的 HTTPS 443 端口）。重点是：<strong>全程依然是 WireGuard 端到端加密</strong>，中继服务器只是盲人搬运工，根本看不懂你的任何一条命令！</p>';
+      tunnelMetrics.innerHTML =
+        '<div class="metric-row"><span class="metric-label">数据路径</span><span class="metric-val" style="color:var(--amber);">iPhone ⇄ DERP ⇄ Mac</span></div>' +
+        '<div class="metric-row"><span class="metric-label">典型延迟</span><span class="metric-val">~40–90 ms（依旧流畅）</span></div>' +
+        '<div class="metric-row"><span class="metric-label">中继能否偷看</span><span class="metric-val" style="color:var(--emerald);">不能（全程密文）</span></div>' +
+        '<div class="metric-row"><span class="metric-label">防火墙穿透力</span><span class="metric-val" style="color:var(--emerald);">极强（走 443 端口）</span></div>';
+    }
+  }
+  tabP2P.addEventListener('click', function () { setTunnelMode('p2p'); });
+  tabDERP.addEventListener('click', function () { setTunnelMode('derp'); });
+
+  /* ==================== 4. SECTION 3: TAILSCALE DNS & HTTPS MOCK PANEL ==================== */
+  var dnsState = { magic: false, https: false };
+  var swMagic = document.getElementById('swMagicDNS');
+  var swHTTPS = document.getElementById('swHTTPS');
+  var cardMagic = document.getElementById('cardMagicDNS');
+  var cardHTTPS = document.getElementById('cardHTTPS');
+  var noteMagic = document.getElementById('noteMagicDNS');
+  var noteHTTPS = document.getElementById('noteHTTPS');
+  var diagOverall = document.getElementById('diagOverall');
+  var diagAddr = document.getElementById('diagAddr');
+  var diagScope = document.getElementById('diagScope');
+  var diagATS = document.getElementById('diagATS');
+  var diagAcmeSummary = document.getElementById('diagAcmeSummary');
+  var acmeSteps = [
+    document.getElementById('acme1'),
+    document.getElementById('acme2'),
+    document.getElementById('acme3'),
+    document.getElementById('acme4')
+  ];
+
+  function renderDNS() {
+    swMagic.setAttribute('aria-checked', String(dnsState.magic));
+    swHTTPS.setAttribute('aria-checked', String(dnsState.https));
+    cardMagic.classList.toggle('on', dnsState.magic);
+    cardHTTPS.classList.toggle('on', dnsState.https);
+
+    if (!dnsState.magic && !dnsState.https) {
+      noteMagic.innerHTML = '当前关闭：你的 Rex 节点只有一串冰冷的虚拟 IP（<code>100.88.14.27</code>），既不好记，也<strong>无法申请正规域名 HTTPS 证书</strong>。';
+      noteHTTPS.innerHTML = '当前关闭：没有正规 TLS 证书，iPhone 的苹果安全策略（iOS ATS）会直接拦下连接并报错！';
+      diagOverall.className = 'status-chip dead';
+      diagOverall.innerHTML = '<span class="status-dot"></span>手机无法安全连接';
+      diagAddr.className = 'diag-val warn';
+      diagAddr.textContent = 'http://100.88.14.27 （仅裸 IP，无域名）';
+      diagScope.className = 'diag-val';
+      diagScope.textContent = '未启用 MagicDNS，只能手动输入 100.x.y.z';
+      diagATS.className = 'diag-val bad';
+      diagATS.textContent = '❌ 拦截报错：iOS ATS 拒绝明文 HTTP / 不受信任证书';
+      diagAcmeSummary.textContent = '未就绪：Let\'s Encrypt 必须基于域名才能通过 DNS-01 签发证书。';
+      acmeSteps.forEach(function (el) { el.classList.remove('ready'); });
+    } else if (dnsState.magic && !dnsState.https) {
+      noteMagic.innerHTML = '✅ 已开启：Tailscale 已自动分配私有域名 <code>macbook-pro-rex.taild3cc0d.ts.net</code> → 解析到 <code>100.88.14.27</code>。';
+      noteHTTPS.innerHTML = '⚠️ 还没开！虽然有了域名，但还没有正规 TLS 证书，iPhone 依然会因为证书不受信任而拦截！';
+      diagOverall.className = 'status-chip warn';
+      diagOverall.innerHTML = '<span class="status-dot"></span>还差一步：缺少 HTTPS 证书';
+      diagAddr.className = 'diag-val warn';
+      diagAddr.textContent = 'http://macbook-pro-rex.taild3cc0d.ts.net （无绿锁）';
+      diagScope.className = 'diag-val good';
+      diagScope.textContent = '✅ 仅在你的私人 Tailnet 内生效，公网查不到真实 IP';
+      diagATS.className = 'diag-val bad';
+      diagATS.textContent = '❌ 依然拦截：缺少 Let\'s Encrypt 签发的正规 HTTPS 证书';
+      diagAcmeSummary.textContent = '域名已就绪！再打开「HTTPS Certificates」，即可自动触发 DNS-01 领证。';
+      acmeSteps.forEach(function (el, idx) { el.classList.toggle('ready', idx === 0); });
+    } else if (dnsState.magic && dnsState.https) {
+      noteMagic.innerHTML = '✅ 已开启：<code>macbook-pro-rex.taild3cc0d.ts.net</code> 自动指向 <code>100.88.14.27</code>（仅限本人 Tailnet 可解析）。';
+      noteHTTPS.innerHTML = '✅ 已开启：Rex 内嵌 <code>tsnet</code> 已自动完成 ACME DNS-01 验真，拿到 <strong>Let\'s Encrypt 正规免费证书</strong>！';
+      diagOverall.className = 'status-chip alive';
+      diagOverall.innerHTML = '<span class="status-dot"></span>完美就绪 · 可扫码直连';
+      diagAddr.className = 'diag-val good';
+      diagAddr.textContent = '🔒 https://macbook-pro-rex.taild3cc0d.ts.net';
+      diagScope.className = 'diag-val good';
+      diagScope.textContent = '✅ 私有解析（Tailnet 独占），零公网端口暴露';
+      diagATS.className = 'diag-val good';
+      diagATS.textContent = '✅ iOS ATS 验证通过！受苹果根证书原生信任，丝滑放行';
+      diagAcmeSummary.textContent = '🎉 全自动闭环：Tailscale 代写 TXT 验证记录 → Let\'s Encrypt 发证 → 自动续期，全程无需 80/443 公网端口！';
+      acmeSteps.forEach(function (el) { el.classList.add('ready'); });
+    }
+  }
+
+  swMagic.addEventListener('click', function () {
+    dnsState.magic = !dnsState.magic;
+    if (!dnsState.magic && dnsState.https) {
+      dnsState.https = false;
+      showToast('提示：HTTPS Certificates 依赖 MagicDNS 域名，关闭 MagicDNS 时 HTTPS 证书也会随之关闭。');
+    }
+    renderDNS();
+  });
+
+  swHTTPS.addEventListener('click', function () {
+    if (!dnsState.magic) {
+      showToast('⚠️ 必须先开启「开关 1：MagicDNS」获得专属域名，才能启用 HTTPS Certificates！已为你同步提示。');
+      cardMagic.style.borderColor = '#f59e0b';
+      setTimeout(function () { cardMagic.style.borderColor = ''; }, 900);
+      return;
+    }
+    dnsState.https = !dnsState.https;
+    renderDNS();
+  });
+
+  document.getElementById('btnBothOn').addEventListener('click', function () {
+    dnsState.magic = true;
+    dnsState.https = true;
+    renderDNS();
+  });
+  document.getElementById('btnBothOff').addEventListener('click', function () {
+    dnsState.magic = false;
+    dnsState.https = false;
+    renderDNS();
+  });
+  renderDNS();
+
+  /* ==================== 5. SECTION 4: 6-STEP ANIMATED PACKET JOURNEY ==================== */
+  var currentStep = 1;
+  var autoTimer = null;
+
+  var stepPills = Array.prototype.slice.call(document.querySelectorAll('.step-pill'));
+  var btnPrev = document.getElementById('stepPrev');
+  var btnNext = document.getElementById('stepNext');
+  var btnAuto = document.getElementById('stepAuto');
+
+  var activeLinksEl = document.getElementById('activeLinks');
+  var packetLayerEl = document.getElementById('packetLayer');
+  var stepTitleEl = document.getElementById('stepTitle');
+  var stepPlainEl = document.getElementById('stepPlain');
+  var stepTechEl = document.getElementById('stepTech');
+  var previewTagEl = document.getElementById('previewTag');
+  var previewStepBadgeEl = document.getElementById('previewStepBadge');
+  var previewLogEl = document.getElementById('previewLog');
+
+  var phoneScreen1 = document.getElementById('phoneScreen1');
+  var phoneScreen2 = document.getElementById('phoneScreen2');
+  var macScreen1 = document.getElementById('macScreen1');
+  var macScreen2 = document.getElementById('macScreen2');
+
+  var fNodes = {
+    control: document.getElementById('fNodeControl'),
+    ca: document.getElementById('fNodeCA'),
+    phone: document.getElementById('fNodePhone'),
+    tunnel: document.getElementById('fNodeTunnel'),
+    mac: document.getElementById('fNodeMac')
+  };
+
+  var STEPS = {
+    1: {
+      title: 'Step 1：Mac 启动 Rex Server 并注册为独立节点',
+      plain: '你在家里 Mac 上启动 Rex Server。它肚子里自带的 tsnet 悄悄上线，主动连向 Tailscale 控制面报到：“你好，我是主人名下的一台独立虚拟设备！”——于是不用装系统级 SSH，Rex 自己拿到了一张虚拟内网身份证。',
+      tech: '底层动作：tsnet 生成 WireGuard 密钥对，向 Tailscale Control Plane 注册独立节点（hostname: macbook-pro-rex），分配 CGNAT 虚拟 IP 100.88.14.27。',
+      activeNodes: ['mac', 'control'],
+      phoneTxt: ['等待配对...', ''],
+      macTxt: ['tsnet 节点上线 ✓', 'IP: 100.88.14.27'],
+      previewTag: '💻 Mac Rex Server 启动日志',
+      previewLog:
+        '$ rex server start --tailscale\n' +
+        '[tsnet] 正在初始化用户态网络栈...\n' +
+        '[tsnet] 已连接 Tailscale 控制面，注册节点: macbook-pro-rex\n' +
+        '[tsnet] 获得虚拟内网 IP: 100.88.14.27 (仅 Tailnet 可见)',
+      paths: [
+        { d: 'M 760 156 Q 665 72 558 72', color: '#22d3ee', marker: 'url(#fCyan)', label: '注册节点 & 上报公钥', lx: 652, ly: 86 }
+      ]
+    },
+    2: {
+      title: 'Step 2：MagicDNS 赋名 + 自动领到正规 HTTPS 证书',
+      plain: 'Tailscale 的 MagicDNS 给这台节点起了好记的内网域名；紧接着，tsnet 向权威公证处 Let\'s Encrypt 申请 HTTPS 证书。Tailscale 自动往 DNS 写了一条临时 TXT 暗号完成验真，免费领到苹果官方信任的「绿锁证书」！',
+      tech: '底层动作：MagicDNS 绑定 macbook-pro-rex.taild3cc0d.ts.net → ACME DNS-01 写入 _acme-challenge TXT → Let\'s Encrypt 签发正规 TLS 证书（全程 0 公网端口）。',
+      activeNodes: ['mac', 'control', 'ca'],
+      phoneTxt: ['等待配对...', ''],
+      macTxt: ['HTTPS 证书就绪 🔒', 'Let\'s Encrypt ✓'],
+      previewTag: '📜 ACME DNS-01 自动发证流程',
+      previewLog:
+        '[MagicDNS] 域名就绪: macbook-pro-rex.taild3cc0d.ts.net\n' +
+        '[ACME] 向 Let\'s Encrypt 发起 DNS-01 证书申请...\n' +
+        '[DNS-01] Tailscale 自动写入 TXT 验证记录（无需 80/443 端口）\n' +
+        '[TLS] 证书签发成功！iOS / macOS 根证书链原生信任 ✓',
+      paths: [
+        { d: 'M 776 156 L 776 112', color: '#f59e0b', marker: 'url(#fAmber)', label: '申请证书', lx: 822, ly: 138 },
+        { d: 'M 692 64 L 560 64', color: '#f59e0b', marker: 'url(#fAmber)', label: 'DNS-01 TXT 校验', lx: 626, ly: 52 },
+        { d: 'M 758 112 L 758 156', color: '#34d399', marker: 'url(#fEmerald)', label: '下发 TLS 证书', lx: 702, ly: 138 }
+      ]
+    },
+    3: {
+      title: 'Step 3：手机扫码配对（重点：二维码里没有密码！）',
+      plain: '你在 Mac 终端敲下配对命令，屏幕上弹出一个二维码。掏出 iPhone 一扫，配对瞬间完成！神奇的是：这个二维码里既没有密码、也没有私钥，纯粹只是一个网址——所以就算被路人瞟到也完全不慌。',
+      tech: '底层动作：rex server tailscale pair 仅把 HTTPS URL 编入二维码；真正决定能不能连上的，是下一步的 Tailnet 加密通道和 WhoIs 身份反查。',
+      activeNodes: ['mac', 'phone'],
+      phoneTxt: ['📷 扫码解析 URL', 'macbook-pro-rex...'],
+      macTxt: ['显示配对二维码', '仅含 URL · 无密钥'],
+      previewTag: '📷 配对二维码真实内容',
+      previewLog:
+        '$ rex server tailscale pair\n' +
+        '▄▄▄▄▄▄▄ ▄ ▄▄▄▄ ▄▄▄▄▄▄▄\n' +
+        '█ ▄▄▄ █ ▀▄▀▄██ █ ▄▄▄ █  ← 二维码明文内容仅仅是：\n' +
+        '█ ███ █ ▄▀▄█▀▄ █ ███ █  https://macbook-pro-rex.taild3cc0d.ts.net\n' +
+        '▀▀▀▀▀▀▀ ▀ ▀  ▀ ▀▀▀▀▀▀▀  （不含任何密码、Token 或私钥！）',
+      paths: [
+        { d: 'M 682 282 Q 440 338 198 282', color: '#a78bfa', marker: 'url(#fViolet)', label: '📷 摄像头扫码读取节点 URL（无密码）', lx: 440, ly: 326 }
+      ]
+    },
+    4: {
+      title: 'Step 4：5G 手机解析域名，建立 WireGuard 加密隧道',
+      plain: '你走出家门，在地铁上打开 iPhone 的 Tailscale 和 Rex。手机先问 MagicDNS 通讯录查到家里 Mac 的虚拟 IP，然后双方通过协调服务器互换坐标：能打洞就 P2P 极速直连，被防火墙拦住就无缝走加密 DERP 中继！',
+      tech: '底层动作：MagicDNS 解析域名 → 100.88.14.27；双方协商 WireGuard 会话密钥，优先 UDP NAT 打洞直连，失败自动回落 DERP 密文中继。',
+      activeNodes: ['phone', 'control', 'tunnel', 'mac'],
+      phoneTxt: ['隧道已打通 🔐', 'WireGuard UP'],
+      macTxt: ['收到隧道握手 ✓', 'P2P / DERP 就绪'],
+      previewTag: '🔐 隧道协商与建连状态',
+      previewLog:
+        '[iPhone MagicDNS] macbook-pro-rex.taild3cc0d.ts.net → 100.88.14.27\n' +
+        '[WireGuard] 与 Mac 交换外网 NAT 坐标，尝试 UDP 打洞...\n' +
+        '[WireGuard] 打洞成功！建立端到端加密隧道 (RTT: 21ms)\n' +
+        '[TLS 1.3] HTTPS 握手完成，苹果 ATS 验签通过 🔒',
+      paths: [
+        { d: 'M 122 156 Q 214 72 344 72', color: '#22d3ee', marker: 'url(#fCyan)', label: '查 MagicDNS & 换坐标', lx: 212, ly: 86 },
+        { d: 'M 196 226 L 346 226', color: '#34d399', marker: 'url(#fEmerald)', label: 'WireGuard 密文', lx: 271, ly: 214 },
+        { d: 'M 554 226 L 680 226', color: '#34d399', marker: 'url(#fEmerald)', label: '穿透家里 NAT', lx: 617, ly: 214 }
+      ]
+    },
+    5: {
+      title: 'Step 5：零信任 WhoIs 鉴权——确认「真的是你自己」',
+      plain: 'HTTPS 请求穿过隧道抵达 Mac。此时 Rex Server 并不盲目信任，而是立刻调用 Tailscale 的「户口本查验接口」WhoIs，顺着这条加密隧道反查对端设备是谁——只有确认是「你自己账号名下的手机」，才开门放行！',
+      tech: '底层动作：tsnet 收到请求 → 调用 LocalClient.WhoIs(remoteAddr) 核验对端 Tailscale UserID；默认拒绝其他 Tailnet 成员（除非显式开启 --allow-tailnet-members）。',
+      activeNodes: ['phone', 'tunnel', 'mac', 'control'],
+      phoneTxt: ['发起 HTTPS 请求', '等待身份核验...'],
+      macTxt: ['WhoIs 核验通过 ✅', '本人设备放行'],
+      previewTag: '🛡️ Rex Server 零信任鉴权日志',
+      previewLog:
+        '[HTTPS] 收到来自 100.64.12.9 的连接请求\n' +
+        '[WhoIs] 反查 WireGuard 隧道对端身份...\n' +
+        '[WhoIs] User: you@example.com | Device: iphone-16-pro\n' +
+        '[Auth]  与本机所有者完全一致 → HTTP 200 放行！(其他成员默认 403)',
+      paths: [
+        { d: 'M 196 226 L 346 226', color: '#a78bfa', marker: 'url(#fViolet)', label: 'HTTPS 请求', lx: 271, ly: 214 },
+        { d: 'M 554 226 L 680 226', color: '#a78bfa', marker: 'url(#fViolet)', label: '抵达 tsnet', lx: 617, ly: 214 },
+        { d: 'M 744 156 Q 660 88 558 84', color: '#f59e0b', marker: 'url(#fAmber)', label: 'WhoIs 核验本人身份 ✓', lx: 650, ly: 112 }
+      ]
+    },
+    6: {
+      title: 'Step 6：敲下 ls 回车——双向实时同步操控！',
+      plain: '你在手机屏幕上敲下 ls 并按回车：这两个字母坐进 HTTPS 加密信封，钻过 WireGuard 隧道抵达家里 Mac，由 Rex Server 递进 PTY 传菜窗口交给 zsh 执行；几毫秒后，文件列表顺着原路飞回，手机和 Mac 屏幕完美同步！',
+      tech: '底层动作：按键 stdin → HTTPS 流 → WireGuard → Mac Rex Server → 写入 PTY Master → Shell 执行并输出 stdout → 终端增量帧回传手机 & 本地 Mac 客户端同步渲染。',
+      activeNodes: ['phone', 'tunnel', 'mac'],
+      phoneTxt: ['$ ls', 'README.md  src/'],
+      macTxt: ['PTY 执行: $ ls', '同步回传 stdout ⚡'],
+      previewTag: '⚡ 手机与 Mac 实时同步画面',
+      previewLog:
+        '📱 [iPhone 输入]  $ ls ↵\n' +
+        '🔐 [隧道传输]     HTTPS + WireGuard 双层加密送达 Mac\n' +
+        '💻 [Mac PTY 执行] zsh 输出: README.md  package.json  src/\n' +
+        '📱 [iPhone 屏幕]  README.md  package.json  src/  (端到端 ~25ms 同步)',
+      paths: [
+        { d: 'M 196 208 L 346 208', color: '#22d3ee', marker: 'url(#fCyan)', label: '输入: ls ↵', lx: 271, ly: 196 },
+        { d: 'M 554 208 L 680 208', color: '#22d3ee', marker: 'url(#fCyan)', label: '写入 PTY', lx: 617, ly: 196 },
+        { d: 'M 680 246 L 554 246', color: '#34d399', marker: 'url(#fEmerald)', label: '回传屏幕增量', lx: 617, ly: 264 },
+        { d: 'M 346 246 L 196 246', color: '#34d399', marker: 'url(#fEmerald)', label: '手机实时渲染', lx: 271, ly: 264 }
+      ]
+    }
+  };
+
+  var svgNS = 'http://www.w3.org/2000/svg';
+
+  function renderStep(stepNum) {
+    currentStep = stepNum;
+    var data = STEPS[stepNum];
+
+    // Update pills
+    stepPills.forEach(function (pill) {
+      var n = parseInt(pill.getAttribute('data-step'), 10);
+      pill.classList.toggle('active', n === stepNum);
+      pill.classList.toggle('done', n < stepNum);
+    });
+    btnPrev.disabled = stepNum <= 1;
+    btnNext.disabled = stepNum >= 6;
+
+    // Update text cards
+    stepTitleEl.textContent = data.title;
+    stepPlainEl.textContent = data.plain;
+    stepTechEl.textContent = data.tech;
+    previewTagEl.textContent = data.previewTag;
+    previewStepBadgeEl.textContent = stepNum + ' / 6';
+    previewLogEl.textContent = data.previewLog;
+
+    // Update device mini-screens
+    phoneScreen1.textContent = data.phoneTxt[0];
+    phoneScreen2.textContent = data.phoneTxt[1];
+    macScreen1.textContent = data.macTxt[0];
+    macScreen2.textContent = data.macTxt[1];
+
+    // Highlight active SVG nodes
+    Object.keys(fNodes).forEach(function (key) {
+      var isActive = data.activeNodes.indexOf(key) !== -1;
+      fNodes[key].classList.toggle('active', isActive);
+      fNodes[key].classList.toggle('dim', !isActive);
+    });
+
+    // Rebuild active paths + glowing animated packets
+    activeLinksEl.innerHTML = '';
+    packetLayerEl.innerHTML = '';
+
+    data.paths.forEach(function (p, idx) {
+      var pathId = 'flowPath_' + stepNum + '_' + idx;
+
+      var pathEl = document.createElementNS(svgNS, 'path');
+      pathEl.setAttribute('id', pathId);
+      pathEl.setAttribute('d', p.d);
+      pathEl.setAttribute('fill', 'none');
+      pathEl.setAttribute('stroke', p.color);
+      pathEl.setAttribute('stroke-width', '3');
+      pathEl.setAttribute('class', 'dash-flow');
+      pathEl.setAttribute('marker-end', p.marker);
+      activeLinksEl.appendChild(pathEl);
+
+      if (p.label) {
+        var txt = document.createElementNS(svgNS, 'text');
+        txt.setAttribute('x', p.lx);
+        txt.setAttribute('y', p.ly);
+        txt.setAttribute('text-anchor', 'middle');
+        txt.setAttribute('fill', p.color);
+        txt.setAttribute('font-size', '11');
+        txt.setAttribute('font-weight', '700');
+        txt.textContent = p.label;
+        activeLinksEl.appendChild(txt);
+      }
+
+      // Glowing packet dot using native SVG animateMotion
+      var circle = document.createElementNS(svgNS, 'circle');
+      circle.setAttribute('r', '5.5');
+      circle.setAttribute('fill', p.color);
+      circle.setAttribute('class', 'packet-dot');
+
+      var anim = document.createElementNS(svgNS, 'animateMotion');
+      anim.setAttribute('dur', '1.8s');
+      anim.setAttribute('repeatCount', 'indefinite');
+      anim.setAttribute('begin', (idx * 0.25) + 's');
+      anim.setAttribute('path', p.d);
+      circle.appendChild(anim);
+      packetLayerEl.appendChild(circle);
+    });
+  }
+
+  function stopAutoPlay() {
+    if (autoTimer) {
+      clearInterval(autoTimer);
+      autoTimer = null;
+      btnAuto.textContent = '▶ 自动播放';
+      btnAuto.classList.remove('amber');
+      btnAuto.classList.add('success');
+    }
+  }
+
+  stepPills.forEach(function (pill) {
+    pill.addEventListener('click', function () {
+      stopAutoPlay();
+      renderStep(parseInt(pill.getAttribute('data-step'), 10));
+    });
+  });
+
+  btnPrev.addEventListener('click', function () {
+    stopAutoPlay();
+    if (currentStep > 1) renderStep(currentStep - 1);
+  });
+
+  btnNext.addEventListener('click', function () {
+    stopAutoPlay();
+    if (currentStep < 6) renderStep(currentStep + 1);
+  });
+
+  btnAuto.addEventListener('click', function () {
+    if (autoTimer) {
+      stopAutoPlay();
+      return;
+    }
+    btnAuto.textContent = '⏸ 暂停播放';
+    btnAuto.classList.remove('success');
+    btnAuto.classList.add('amber');
+    if (currentStep >= 6) renderStep(1);
+    autoTimer = setInterval(function () {
+      var next = currentStep < 6 ? currentStep + 1 : 1;
+      renderStep(next);
+    }, 3200);
+  });
+
+  renderStep(1);
+})();
+</script>
+</body>
+</html>

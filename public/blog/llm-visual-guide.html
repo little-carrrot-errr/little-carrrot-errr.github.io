@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大模型图解入门 · 王卓航技术手札</title>
+<meta name="description" content="从文本分词、Embedding、RoPE 位置编码、自注意力与 KV Cache，到预训练、SFT、工具调用、Agent 轨迹与强化学习，给后端工程师的大模型交互式图解入门。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* 布局思路：左侧固定目录 + 右侧单栏长文，每章一段讲解 + 一个可操作的演示面板 */
+:root{
+  --bg:#f3f5f9;
+  --surface:#ffffff;
+  --surface-2:#eaeef5;
+  --ink:#141b2b;
+  --muted:#5a6478;
+  --line:#d9dfe9;
+  --accent:#2a55cf;
+  --accent-rgb:42,85,207;
+  --accent-soft:rgba(42,85,207,.09);
+  --on-accent:#ffffff;
+  --hot:#cf5f22;
+  --hot-rgb:207,95,34;
+  --hot-soft:rgba(207,95,34,.11);
+  --good:#1f8655;
+  --bad:#c03a3a;
+  --code-bg:#eef1f7;
+  --t1:#d7e3ff; --t2:#ffe1cc; --t3:#d3f0df; --t4:#f1d9f4; --t5:#fff0b3; --t6:#d2eef3;
+  --font-display:"Noto Serif SC","Songti SC","STSong",serif;
+  --font-body:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1320; --surface:#161d2c; --surface-2:#1e2738; --ink:#e5e9f2; --muted:#9aa4b8; --line:#2a3447;
+    --accent:#86a5ff; --accent-rgb:134,165,255; --accent-soft:rgba(134,165,255,.12); --on-accent:#0e1320;
+    --hot:#f29a62; --hot-rgb:242,154,98; --hot-soft:rgba(242,154,98,.14);
+    --good:#55c48c; --bad:#ef7676; --code-bg:#121927;
+    --t1:rgba(134,165,255,.26); --t2:rgba(242,154,98,.26); --t3:rgba(85,196,140,.24); --t4:rgba(214,140,230,.24); --t5:rgba(240,210,90,.22); --t6:rgba(90,200,220,.22);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1320; --surface:#161d2c; --surface-2:#1e2738; --ink:#e5e9f2; --muted:#9aa4b8; --line:#2a3447;
+  --accent:#86a5ff; --accent-rgb:134,165,255; --accent-soft:rgba(134,165,255,.12); --on-accent:#0e1320;
+  --hot:#f29a62; --hot-rgb:242,154,98; --hot-soft:rgba(242,154,98,.14);
+  --good:#55c48c; --bad:#ef7676; --code-bg:#121927;
+  --t1:rgba(134,165,255,.26); --t2:rgba(242,154,98,.26); --t3:rgba(85,196,140,.24); --t4:rgba(214,140,230,.24); --t5:rgba(240,210,90,.22); --t6:rgba(90,200,220,.22);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.8;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+.layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px;max-width:1220px;margin:0 auto;padding:0 24px}
+nav.toc{position:sticky;top:0;height:100vh;overflow-y:auto;padding:32px 0 32px;font-size:.88rem;line-height:1.5}
+nav.toc .toc-title{font-family:var(--font-display);font-weight:800;font-size:1.05rem;margin-bottom:16px}
+nav.toc .part{font-family:var(--font-mono);font-size:.7rem;letter-spacing:.08em;color:var(--muted);margin:18px 0 6px;text-transform:uppercase}
+nav.toc a{display:flex;gap:8px;color:var(--muted);text-decoration:none;padding:4px 8px;border-radius:6px}
+nav.toc a span{font-family:var(--font-mono);font-size:.75rem;min-width:1.6em;padding-top:1px}
+nav.toc a:hover{color:var(--ink);background:var(--surface-2)}
+nav.toc a.active{color:var(--accent);background:var(--accent-soft)}
+main{min-width:0;padding:40px 0 96px}
+@media (max-width:980px){.layout{grid-template-columns:1fr;gap:0} nav.toc{display:none}}
+
+header.hero{max-width:880px;padding:16px 0 40px}
+.eyebrow{font-family:var(--font-mono);font-size:.78rem;color:var(--accent);letter-spacing:.06em}
+h1{font-family:var(--font-display);font-weight:800;font-size:clamp(2rem,4.4vw,3rem);line-height:1.2;margin:8px 0 14px;text-wrap:balance}
+.lede{font-size:1.08rem;color:var(--muted);max-width:62ch;margin:0 0 24px}
+.roadmap{display:grid;gap:10px}
+.roadmap .lane{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.roadmap .lane-name{font-family:var(--font-mono);font-size:.72rem;color:var(--muted);width:100%}
+.roadmap a{font-size:.88rem;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);padding:4px 10px;border-radius:999px}
+.roadmap a:hover{border-color:var(--accent);color:var(--accent)}
+.roadmap .arr{color:var(--muted);font-size:.8rem}
+
+.part-head{max-width:880px;margin:48px 0 0;padding:28px 0 4px;border-top:2px solid var(--ink)}
+.part-head .eyebrow{color:var(--muted)}
+.part-head h2{font-family:var(--font-display);font-size:1.9rem;margin:4px 0 6px}
+.part-head p{color:var(--muted);margin:0;max-width:62ch}
+
+section.ch{max-width:880px;padding:52px 0 8px;scroll-margin-top:12px}
+section.ch + section.ch{border-top:1px solid var(--line)}
+.ch-num{font-family:var(--font-mono);font-size:.8rem;color:var(--accent);letter-spacing:.05em}
+section.ch h2{font-family:var(--font-display);font-weight:800;font-size:1.65rem;line-height:1.35;margin:4px 0 14px;text-wrap:balance}
+section.ch h3{font-size:1.06rem;margin:28px 0 6px}
+.prose p{max-width:68ch;margin:0 0 14px}
+.prose ul,.prose ol{max-width:66ch;padding-left:1.3em;margin:0 0 14px}
+.prose li{margin:4px 0}
+code{font-family:var(--font-mono);font-size:.86em;background:var(--surface-2);padding:1px 5px;border-radius:4px}
+.muted{color:var(--muted)}
+.small{font-size:.86rem}
+
+.note{border-left:3px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 10px 10px 0;margin:18px 0;max-width:70ch}
+.note.hot{border-left-color:var(--hot);background:var(--hot-soft)}
+.note .tag{display:block;font-family:var(--font-mono);font-size:.72rem;letter-spacing:.06em;color:var(--accent);margin-bottom:2px}
+.note.hot .tag{color:var(--hot)}
+
+pre.code{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font-family:var(--font-mono);font-size:.83rem;line-height:1.65;margin:16px 0;max-width:100%}
+pre.code .c{color:var(--muted)}
+pre.code .k{color:var(--accent);font-weight:600}
+pre.code .s{color:var(--hot)}
+
+.demo{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;margin:22px 0}
+.demo-label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;font-family:var(--font-mono);font-size:.72rem;letter-spacing:.07em;color:var(--muted);margin-bottom:14px}
+.demo-label b{color:var(--hot);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row.between{justify-content:space-between}
+.btn{font:inherit;font-size:.88rem;line-height:1.4;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea{width:100%;min-height:76px;resize:vertical;font:inherit;font-size:.95rem;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=range]{accent-color:var(--accent);width:160px}
+label.ctl{display:inline-flex;align-items:center;gap:8px;font-size:.86rem;color:var(--muted)}
+label.ctl output{font-family:var(--font-mono);color:var(--ink);min-width:3.2em;font-variant-numeric:tabular-nums}
+
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:.86rem;color:var(--muted);margin-top:12px}
+.stats b{font-family:var(--font-mono);color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* token chips */
+.toks{display:flex;flex-wrap:wrap;gap:4px;margin-top:14px;line-height:1.3}
+.tok{display:inline-flex;flex-direction:column;align-items:center;padding:4px 7px;border-radius:6px;font-size:1rem;white-space:pre;animation:pop .25s ease-out both}
+.tok .id{font-family:var(--font-mono);font-size:.66rem;color:var(--muted);margin-top:2px}
+.tok .sp{color:var(--muted)}
+@keyframes pop{from{transform:translateY(4px);opacity:.2}to{transform:none;opacity:1}}
+
+/* BPE */
+.bpe-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px}
+@media (max-width:640px){.bpe-grid{grid-template-columns:1fr}}
+.bpe-word{display:flex;align-items:center;gap:4px;margin:6px 0;flex-wrap:wrap}
+.sym{font-family:var(--font-mono);font-size:.95rem;padding:2px 8px;border-radius:5px;background:var(--surface-2);border:1px solid var(--line)}
+.sym.new{background:var(--hot-soft);border-color:var(--hot);color:var(--hot)}
+.bpe-count{font-family:var(--font-mono);font-size:.78rem;color:var(--muted);margin-left:6px}
+.mini-title{font-size:.8rem;color:var(--muted);margin:0 0 6px;font-family:var(--font-mono)}
+ol.merges{font-family:var(--font-mono);font-size:.82rem;padding-left:1.6em;margin:0;max-height:180px;overflow:auto}
+table.pairs{border-collapse:collapse;font-family:var(--font-mono);font-size:.82rem;width:100%;margin-bottom:12px}
+table.pairs td{padding:3px 6px;border-bottom:1px solid var(--line)}
+table.pairs tr.top td{color:var(--hot);font-weight:600}
+
+/* NTP */
+.ctx{font-size:1.25rem;line-height:1.8;padding:12px 14px;border-radius:10px;background:var(--bg);border:1px solid var(--line);min-height:56px}
+.ctx .gen{background:var(--hot-soft);color:var(--hot);border-radius:4px;padding:0 2px;margin:0 1px;animation:pop .3s ease-out both}
+.ctx .eos{font-family:var(--font-mono);font-size:.8rem;color:var(--muted);border:1px dashed var(--muted);border-radius:4px;padding:1px 6px;margin-left:6px}
+.bars{display:grid;gap:5px;margin:16px 0}
+.bar-row{display:grid;grid-template-columns:64px minmax(0,1fr) 58px;gap:10px;align-items:center;cursor:pointer;border-radius:6px;padding:2px 4px;border:1px solid transparent;background:none;font:inherit;color:inherit;text-align:left}
+.bar-row:hover{border-color:var(--line);background:var(--bg)}
+.bar-row .lbl{font-size:1rem;text-align:right}
+.bar-row .track{height:18px;background:var(--surface-2);border-radius:4px;overflow:hidden}
+.bar-row .fill{height:100%;background:var(--accent);border-radius:4px;transition:width .35s ease}
+.bar-row.cut .fill{background:var(--muted);opacity:.35}
+.bar-row.cut .lbl{color:var(--muted);text-decoration:line-through}
+.bar-row .pct{font-family:var(--font-mono);font-size:.8rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+.bar-row.picked{border-color:var(--hot);background:var(--hot-soft)}
+
+/* Architecture */
+.arch{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:720px){.arch{grid-template-columns:1fr}}
+.stack{display:flex;flex-direction:column;align-items:stretch;gap:0}
+.stage{font:inherit;text-align:left;cursor:pointer;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:9px 12px;transition:all .25s}
+.stage .nm{font-weight:700;font-size:.95rem}
+.stage .sh{font-family:var(--font-mono);font-size:.72rem;color:var(--muted)}
+.stage.block{background:var(--surface-2);border-style:dashed}
+.stage.block .subs{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.stage.block .subs i{font-style:normal;font-size:.72rem;padding:1px 6px;border-radius:4px;background:var(--surface);border:1px solid var(--line)}
+.stage.on{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 3px var(--accent-soft)}
+.stage.on .sh{color:var(--accent)}
+.down{align-self:center;color:var(--muted);font-size:.8rem;line-height:1;padding:3px 0}
+.info{position:sticky;top:16px;border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:var(--bg);min-height:280px}
+.info h4{margin:0 0 2px;font-size:1.1rem}
+.info .shape{font-family:var(--font-mono);font-size:.82rem;color:var(--accent);margin-bottom:10px}
+.info p{margin:0 0 12px;font-size:.94rem}
+.mv{margin:10px 0 14px;overflow-x:auto}
+.mat{display:grid;gap:2px;width:max-content}
+.mat i{display:block;width:14px;height:14px;border-radius:2px}
+.mat .lab{width:auto;height:auto;font-style:normal;font-size:.72rem;color:var(--muted);padding-right:6px;line-height:14px;white-space:nowrap}
+
+/* Embedding */
+.emb-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media (max-width:720px){.emb-grid{grid-template-columns:1fr}}
+table.emb{border-collapse:separate;border-spacing:2px;font-family:var(--font-mono);font-size:.72rem}
+table.emb td{width:16px;height:16px;border-radius:2px;padding:0}
+table.emb td.rid{width:auto;color:var(--muted);padding-right:8px;text-align:right;background:none}
+table.emb tr.hl td.rid{color:var(--hot);font-weight:600}
+table.emb tr.hl td:not(.rid){outline:1.5px solid var(--hot)}
+table.emb tr.dots td{height:10px;text-align:center;color:var(--muted);background:none}
+.chipbtn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:4px 10px;border-radius:8px;display:inline-flex;flex-direction:column;align-items:center;line-height:1.25}
+.chipbtn small{font-family:var(--font-mono);font-size:.66rem;color:var(--muted)}
+.chipbtn[aria-pressed="true"]{border-color:var(--hot);background:var(--hot-soft)}
+svg text{font-family:var(--font-body)}
+.sv-dot{fill:var(--accent)}
+.sv-lab{fill:var(--ink);font-size:13px}
+.sv-mut{fill:var(--muted);font-size:11px}
+.sv-axis{stroke:var(--line);stroke-width:1}
+.sv-arrow{stroke:var(--hot);stroke-width:2;fill:none;stroke-dasharray:5 4}
+.sv-box{fill:var(--surface-2);stroke:var(--line)}
+.sv-boxa{fill:var(--accent-soft);stroke:var(--accent)}
+.sv-txt{fill:var(--ink);font-size:13px}
+.sv-line{stroke:var(--muted);stroke-width:1.5;fill:none}
+
+/* Positional */
+.pos-cmp{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;text-align:center;margin:8px 0 14px}
+.pos-cmp .sent{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+.pos-cmp .sent span{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:3px 10px;font-size:1.05rem}
+.pos-cmp .sent span sub{font-family:var(--font-mono);color:var(--hot);font-size:.7rem;margin-left:2px}
+.pos-cmp .eq{font-family:var(--font-mono);font-size:1.4rem;font-weight:700}
+.dials{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.dial{text-align:center;font-size:.82rem;color:var(--muted)}
+.dial svg{width:100%;max-width:150px;height:auto}
+.dial b{display:block;font-family:var(--font-mono);color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.d-ring{fill:none;stroke:var(--line);stroke-width:2}
+.d-q{stroke:var(--accent);stroke-width:4;stroke-linecap:round}
+.d-k{stroke:var(--hot);stroke-width:4;stroke-linecap:round}
+.d-arc{fill:var(--accent-soft);stroke:none}
+
+/* Attention */
+.att-sent{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 16px}
+.att-tok{font:inherit;cursor:pointer;border:1px solid var(--line);color:var(--ink);background:var(--surface);border-radius:6px;padding:4px 9px;display:inline-flex;flex-direction:column;align-items:center;line-height:1.3;min-width:40px}
+.att-tok small{font-family:var(--font-mono);font-size:.64rem;color:var(--muted)}
+.att-tok.q{border-color:var(--hot);box-shadow:0 0 0 2px var(--hot-soft)}
+.att-tok.fut{opacity:.35}
+.att-wrap{overflow-x:auto}
+.att-mat{display:grid;gap:2px;width:max-content;font-size:.75rem}
+.att-mat .h{color:var(--muted);text-align:center;padding:2px;white-space:nowrap}
+.att-mat .rh{color:var(--muted);text-align:right;padding-right:6px;cursor:pointer;white-space:nowrap;background:none;border:0;font:inherit;font-size:.75rem}
+.att-mat .rh.q{color:var(--hot);font-weight:700}
+.att-mat .cell{width:38px;height:28px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-size:.62rem;color:var(--ink)}
+.att-mat .cell.mask{background:repeating-linear-gradient(45deg,var(--surface-2) 0 4px,transparent 4px 8px);color:var(--muted)}
+.att-mat .cell.selrow{outline:1.5px solid var(--hot)}
+
+/* FFN */
+.ffn-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:center}
+@media (max-width:720px){.ffn-grid{grid-template-columns:1fr}}
+.n-off{fill:var(--surface-2);stroke:var(--line)}
+.n-on{fill:var(--hot);stroke:var(--hot)}
+.n-io{fill:var(--accent);stroke:var(--accent)}
+.e-line{stroke:var(--line);stroke-width:.8}
+.e-on{stroke:var(--hot);stroke-width:1.2;opacity:.6}
+.pbar{display:flex;height:30px;border-radius:8px;overflow:hidden;margin:10px 0 6px;border:1px solid var(--line)}
+.pbar div{height:100%}
+.plegend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.84rem}
+.plegend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
+.plegend b{font-family:var(--font-mono);font-weight:600;font-variant-numeric:tabular-nums}
+.experts{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:12px 0}
+.expert{border:1px solid var(--line);border-radius:8px;padding:8px 4px;text-align:center;font-size:.76rem;background:var(--bg);transition:all .25s}
+.expert b{display:block;font-family:var(--font-mono);font-size:.8rem}
+.expert.on{border-color:var(--hot);background:var(--hot-soft)}
+.expert .load{height:4px;background:var(--surface-2);border-radius:2px;margin-top:6px;overflow:hidden}
+.expert .load i{display:block;height:100%;background:var(--accent);transition:width .3s}
+@media (max-width:560px){.experts{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.moe-seq{display:flex;flex-wrap:wrap;gap:4px}
+.moe-seq span{padding:2px 8px;border-radius:5px;background:var(--surface-2);font-size:.9rem}
+.moe-seq span.cur{background:var(--hot-soft);color:var(--hot);outline:1px solid var(--hot)}
+.moe-seq span.done{opacity:.55}
+
+/* LM head */
+canvas{display:block;width:100%}
+.top5{display:grid;grid-template-columns:auto 1fr 1fr;gap:2px 18px;font-size:.88rem;font-variant-numeric:tabular-nums;margin-top:12px;max-width:380px}
+.top5 .h{font-family:var(--font-mono);font-size:.72rem;color:var(--muted)}
+.top5 .m{font-family:var(--font-mono)}
+
+/* KV */
+.kv-row{display:flex;align-items:center;gap:6px;margin:6px 0;flex-wrap:wrap}
+.kv-row .rl{font-family:var(--font-mono);font-size:.72rem;color:var(--muted);width:56px}
+.kv-cell{min-width:44px;height:32px;border-radius:5px;border:1px solid var(--line);background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:.85rem;padding:0 6px;transition:all .3s}
+.kv-cell.k{background:var(--accent-soft);border-color:rgba(var(--accent-rgb),.5);font-family:var(--font-mono);font-size:.7rem;color:var(--accent)}
+.kv-cell.gen{background:var(--hot-soft);border-color:rgba(var(--hot-rgb),.5)}
+.kv-cell.flash{box-shadow:0 0 0 3px rgba(var(--hot-rgb),.45);border-color:var(--hot)}
+.kv-cell.empty{border-style:dashed;color:var(--muted);background:none}
+.cmp2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.cmp2 > div{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--bg)}
+.cmp2 .big{font-family:var(--font-mono);font-size:1.5rem;font-weight:600;font-variant-numeric:tabular-nums}
+.calc-out{font-family:var(--font-mono);font-size:.9rem;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:12px;line-height:1.9;overflow-x:auto}
+.calc-out b{color:var(--hot);font-size:1.1rem}
+
+/* Training */
+.stages3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+@media (max-width:720px){.stages3{grid-template-columns:1fr}}
+.st3{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:14px 16px;position:relative}
+.st3 .n{font-family:var(--font-mono);font-size:.72rem;color:var(--accent)}
+.st3 h4{margin:2px 0 8px;font-size:1.08rem}
+.st3 dl{margin:0;font-size:.86rem;display:grid;grid-template-columns:auto 1fr;gap:3px 10px}
+.st3 dt{color:var(--muted)}
+.st3 dd{margin:0}
+.st3 .an{margin-top:10px;font-size:.84rem;color:var(--hot)}
+
+.shift{display:grid;grid-template-columns:72px repeat(8,minmax(54px,1fr));gap:4px;align-items:center;min-width:560px}
+.shift .rl{font-size:.74rem;color:var(--muted);font-family:var(--font-mono)}
+.shift .c{font:inherit;text-align:center;padding:6px 2px;border-radius:6px;border:1px solid var(--line);background:var(--bg);font-size:.92rem;color:var(--ink)}
+.shift button.c{cursor:pointer}
+.shift .c.in{background:var(--accent-soft)}
+.shift .c.tg{background:var(--hot-soft)}
+.shift .c.sel{outline:2px solid var(--hot)}
+.shift .c.ctxon{border-color:var(--accent)}
+.shift .c.blank{border-style:dashed;background:none;color:var(--muted)}
+.shift .pb{height:44px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line)}
+.shift .pb i{display:block;width:60%;background:var(--good);border-radius:3px 3px 0 0;transition:height .4s}
+.shift .lv{text-align:center;font-family:var(--font-mono);font-size:.76rem;font-variant-numeric:tabular-nums}
+.scroll-x{overflow-x:auto}
+.cap{font-size:.92rem;margin:12px 0 0;min-height:1.8em}
+.cap b{color:var(--hot)}
+table.simple{border-collapse:collapse;font-size:.88rem;margin:10px 0;font-variant-numeric:tabular-nums}
+table.simple th,table.simple td{border-bottom:1px solid var(--line);padding:5px 14px 5px 0;text-align:left}
+table.simple th{font-weight:500;color:var(--muted);font-size:.8rem}
+
+.chat{font-family:var(--font-mono);font-size:.84rem;line-height:1.75;background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px;white-space:pre-wrap;overflow-x:auto}
+.chat .sp{color:var(--muted)}
+.chat.masked .nl{opacity:.35}
+.chat.masked .tr{background:var(--hot-soft);color:var(--hot);border-radius:3px}
+.vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+@media (max-width:640px){.vs{grid-template-columns:1fr}}
+.vs > div{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--surface);font-size:.92rem}
+.vs h5{margin:0 0 6px;font-size:.8rem;font-family:var(--font-mono);color:var(--muted);font-weight:500}
+.vs .q{color:var(--muted)}
+.vs .a{color:var(--hot)}
+
+/* Tool call sequence */
+.seq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:8px;row-gap:6px;position:relative}
+.seq .lane{text-align:center;font-weight:700;font-size:.9rem;padding:8px 4px;border-radius:8px;background:var(--surface-2)}
+.seq .lane small{display:block;font-weight:400;font-size:.72rem;color:var(--muted)}
+.seq .msg{border-radius:8px;padding:8px 10px;font-size:.84rem;border:1px solid var(--line);background:var(--bg);animation:pop .3s ease-out both;min-width:0}
+.seq .msg .dir{font-family:var(--font-mono);font-size:.7rem;color:var(--muted);display:block}
+.seq .msg.model{border-color:rgba(var(--hot-rgb),.6);background:var(--hot-soft)}
+.seq .msg.svc{border-color:rgba(var(--accent-rgb),.5);background:var(--accent-soft)}
+.seq .msg code{white-space:pre-wrap;word-break:break-all;background:none;padding:0;font-size:.78rem}
+.seq-ctx{margin-top:16px}
+.seq-ctx .gen-part{color:var(--hot);background:var(--hot-soft);border-radius:3px}
+.seq-ctx .newp{animation:pop .4s ease-out both}
+
+/* Agent trajectory */
+.traj{display:grid;gap:6px;margin-top:12px}
+.tstep{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:start;animation:pop .3s ease-out both}
+.tstep .who{font-family:var(--font-mono);font-size:.7rem;padding:4px 6px;border-radius:5px;text-align:center;background:var(--surface-2);color:var(--muted)}
+.tstep .body{font-size:.88rem;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);white-space:pre-wrap;word-break:break-word}
+.tstep.think .body{font-style:italic;color:var(--muted)}
+.tstep.call .body,.tstep.obs .body{font-family:var(--font-mono);font-size:.78rem}
+.tstep.call .who{background:var(--accent-soft);color:var(--accent)}
+.tstep.obs .body{background:var(--surface-2)}
+.tstep.answer .who{background:var(--hot-soft);color:var(--hot)}
+.traj.masked .tstep.m .body{box-shadow:inset 3px 0 0 var(--hot);background:var(--hot-soft)}
+.traj.masked .tstep:not(.m) .body{opacity:.42}
+
+/* RL */
+.grpo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+@media (max-width:720px){.grpo{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ans{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);font-size:.82rem;display:flex;flex-direction:column;gap:6px;animation:pop .3s ease-out both}
+.ans .txt{font-family:var(--font-mono);font-size:.78rem;min-height:3.2em}
+.ans .meta{display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:.74rem}
+.ans .rw{padding:1px 7px;border-radius:999px;font-weight:600}
+.ans.ok .rw{background:rgba(31,134,85,.14);color:var(--good)}
+.ans.no .rw{background:rgba(192,58,58,.12);color:var(--bad)}
+.adv{height:6px;border-radius:3px;background:var(--surface-2);position:relative;overflow:hidden}
+.adv i{position:absolute;top:0;bottom:0;left:50%}
+.adv i.pos{background:var(--good)}
+.adv i.neg{background:var(--bad)}
+.rl-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+@media (max-width:640px){.rl-cards{grid-template-columns:1fr}}
+.rl-cards > div{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface)}
+.rl-cards h4{margin:0 0 6px;font-size:1rem}
+.rl-cards p{margin:0;font-size:.9rem}
+
+table.cheat{width:100%;border-collapse:collapse;font-size:.9rem;margin-top:12px}
+table.cheat th{font-weight:500;font-size:.78rem;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:2px solid var(--line);font-family:var(--font-mono)}
+table.cheat td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.cheat td:first-child{font-weight:700;white-space:nowrap}
+table.cheat td:nth-child(2){color:var(--accent)}
+footer{max-width:880px;margin-top:48px;padding-top:20px;border-top:1px solid var(--line);font-size:.84rem;color:var(--muted)}
+
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+
+/* 个人主页返回条与文章头图 */
+.site-topbar{position:sticky;top:0;z-index:50;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);background:color-mix(in srgb,var(--surface) 84%,transparent);border-bottom:1px solid var(--line)}
+.site-topbar-inner{max-width:1220px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.86rem}
+.site-back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink);font-weight:600;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);transition:border-color .15s,color .15s}
+.site-back:hover{border-color:var(--accent);color:var(--accent)}
+.site-topbar-links{display:flex;align-items:center;gap:14px;font-family:var(--font-mono);font-size:.78rem}
+.site-topbar-links a{text-decoration:none;color:var(--muted)}
+.site-topbar-links a:hover{color:var(--accent)}
+nav.toc{top:49px;height:calc(100vh - 49px)}
+section.ch{scroll-margin-top:64px}
+.hero-cover{position:relative;border-radius:16px;overflow:hidden;margin:0 0 22px;aspect-ratio:16/7;min-height:170px;background:linear-gradient(135deg,#1b1738 0%,#2b235a 45%,#163a5f 80%,#2a1f4d 100%);border:1px solid var(--line);box-shadow:0 12px 32px rgba(15,23,42,.12)}
+.hero-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.hero-cover-badge{position:absolute;left:16px;bottom:14px;display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:rgba(10,16,30,.72);backdrop-filter:blur(6px);color:#eef4fa;font-family:var(--font-mono);font-size:.74rem;letter-spacing:.04em;border:1px solid rgba(255,255,255,.16)}
+</style>
+</head>
+<body>
+<div class="site-topbar">
+  <div class="site-topbar-inner">
+    <a class="site-back" href="/">← 返回个人主页</a>
+    <div class="site-topbar-links">
+      <a href="/#blog">全部技术手札</a>
+      <a href="https://github.com/little-carrrot-errr" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </div>
+</div>
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <div class="toc-title">大模型图解入门</div>
+  <div class="part">第一部分 · 推理</div>
+  <a href="#idea"><span>01</span>一句话理解大模型</a>
+  <a href="#tokenize"><span>02</span>分词：文本变 Token</a>
+  <a href="#ntp"><span>03</span>预测下一个 Token</a>
+  <a href="#arch"><span>04</span>整体结构</a>
+  <a href="#embed"><span>05</span>Embedding</a>
+  <a href="#pos"><span>06</span>位置编码</a>
+  <a href="#attn"><span>07</span>自注意力</a>
+  <a href="#ffn"><span>08</span>FFN 与 MoE</a>
+  <a href="#block"><span>09</span>残差与归一化</a>
+  <a href="#lmhead"><span>10</span>LM Head</a>
+  <a href="#kv"><span>11</span>KV Cache</a>
+  <div class="part">第二部分 · 训练</div>
+  <a href="#train"><span>12</span>训练全景</a>
+  <a href="#pretrain"><span>13</span>预训练</a>
+  <a href="#sft"><span>14</span>SFT 指令微调</a>
+  <a href="#toolcall"><span>15</span>工具调用</a>
+  <a href="#agent"><span>16</span>Agent 轨迹</a>
+  <a href="#rl"><span>17</span>强化学习</a>
+  <div class="part">附录</div>
+  <a href="#cheat"><span>18</span>后端视角速查表</a>
+</nav>
+
+<main>
+<header class="hero">
+  <div class="hero-cover">
+    <img src="/blog/covers/llm-visual-guide.jpg" alt="大模型图解入门封面图" onerror="this.style.display='none'">
+    <span class="hero-cover-badge">AI 原理 · 18 章交互图解 · Llama 3 8B</span>
+  </div>
+  <div class="eyebrow">给后端工程师的图解入门 · 所有演示都可以点</div>
+  <h1>大模型是怎么工作的</h1>
+  <p class="lede">从一段文本怎么变成 token，到模型怎么一个字一个字往外“吐”，再到它是怎么被训练出来的。文中的尺寸以开源模型 Llama 3 8B 为例，都是真实数字。</p>
+  <div class="roadmap">
+    <div class="lane"><span class="lane-name">推理：一次前向计算经过的路径</span>
+      <a href="#tokenize">文本 → Token</a><span class="arr">→</span>
+      <a href="#embed">Embedding</a><span class="arr">→</span>
+      <a href="#pos">位置编码</a><span class="arr">→</span>
+      <a href="#attn">注意力</a><span class="arr">+</span>
+      <a href="#ffn">FFN</a><span class="arr">× 32 层 →</span>
+      <a href="#lmhead">LM Head</a><span class="arr">→</span>
+      <a href="#ntp">下一个 Token</a>
+    </div>
+    <div class="lane"><span class="lane-name">训练：模型能力是怎么来的</span>
+      <a href="#pretrain">预训练</a><span class="arr">→</span>
+      <a href="#sft">SFT</a><span class="arr">→</span>
+      <a href="#toolcall">工具调用</a><span class="arr">/</span>
+      <a href="#agent">Agent 轨迹</a><span class="arr">→</span>
+      <a href="#rl">强化学习</a>
+    </div>
+  </div>
+</header>
+
+<div class="part-head">
+  <div class="eyebrow">PART 1</div>
+  <h2>推理：模型怎么生成文字</h2>
+  <p>先把模型当成一个已经训练好的黑盒服务，看一次请求进来后，数据在里面怎么流动。</p>
+</div>
+
+<!-- 01 -->
+<section class="ch prose" id="idea">
+  <div class="ch-num">01</div>
+  <h2>一句话理解大模型：它只做“猜下一个词”这一件事</h2>
+  <p>把大模型想象成一个纯函数：输入一串 token，输出“下一个 token 是词表里每个候选的概率”。仅此而已。这个任务叫 <b>Next Token Prediction（NTP，下一个 token 预测）</b>。</p>
+  <p>你在聊天界面看到的一整段回答，是在外面套了一个 <code>while</code> 循环：预测一个 token，拼到输入末尾，再预测下一个，直到模型输出“结束”标记。</p>
+<pre class="code"><span class="k">def</span> generate(prompt):
+    tokens = tokenizer.encode(prompt)      <span class="c"># 文本 → 整数数组，例如 [37046, 76207, ...]</span>
+    <span class="k">while</span> <span class="k">True</span>:
+        probs = model(tokens)              <span class="c"># 一次前向计算：只得到“下一个”token 的概率分布</span>
+        next_id = sample(probs)            <span class="c"># 按概率挑一个</span>
+        <span class="k">if</span> next_id == EOS: <span class="k">break</span>          <span class="c"># 模型自己决定什么时候停</span>
+        tokens.append(next_id)             <span class="c"># 拼回去，进入下一轮</span>
+        stream_to_client(tokenizer.decode([next_id]))   <span class="c"># 这就是“流式输出”</span>
+    <span class="k">return</span> tokenizer.decode(tokens)</pre>
+  <div class="note"><span class="tag">后端类比</span>这就是为什么大模型接口天然适合 SSE / 流式响应：服务端每算出一个 token 就可以推给客户端，不必等整段生成完。</div>
+  <p>下面三章分别拆开这段代码里的三个部分：<code>tokenizer</code>、<code>sample</code>，以及最重要的 <code>model</code> 里面到底长什么样。</p>
+</section>
+
+<!-- 02 -->
+<section class="ch prose" id="tokenize">
+  <div class="ch-num">02</div>
+  <h2>分词：文本怎么变成 Token</h2>
+  <p>神经网络只能处理数字。<b>Tokenizer</b> 负责把字符串切成小块（token），再把每一块换成它在词表里的编号（token ID）。Llama 3 的词表有 <b>128,256</b> 个 token，常见的英文单词、中文词语、代码片段都各自占一个位置。</p>
+  <p>为什么不直接按字符或按单词切？按字符切，序列太长，计算量大；按单词切，词表无穷大，遇到新词（比如 <code>ChatGPT</code>）就没法表示。折中方案是<b>子词（subword）</b>：常见词整块保留，罕见词拆成几个常见片段。</p>
+
+  <div class="demo" id="tok-demo">
+    <div class="demo-label"><span>动手试试 · 改动下面的文字，看它被切成哪些 token</span><b>玩具分词器，ID 仅作示意</b></div>
+    <textarea id="tok-input" aria-label="要分词的文本">你好，我是后端开发工程师。I love writing Python code! unbelievable tokenizer 20261115</textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="tok-showid" aria-pressed="true">显示 ID</button>
+      <span class="small muted">空格显示为 ␣。注意英文单词常常把前面的空格一起带走。</span>
+    </div>
+    <div class="toks" id="tok-out" aria-live="polite"></div>
+    <div class="stats" id="tok-stats"></div>
+  </div>
+
+  <p>几个值得留意的现象：</p>
+  <ul>
+    <li><b>常见词一个 token，罕见词多个 token。</b><code>unbelievable</code> 会被拆成 <code>un</code> + <code>believ</code> + <code>able</code>。</li>
+    <li><b>数字被切成最多三位一组</b>（Llama 3 就是这样做的），所以模型做长数字算术时其实在处理“几块数字”，这是它算数容易错的原因之一。</li>
+    <li><b>计费和上下文长度都按 token 算</b>，不按字数算。中文平均一个汉字大约对应 0.6～1 个 token，取决于具体词表。</li>
+  </ul>
+
+  <h3>词表是怎么来的：BPE 算法</h3>
+  <p>最常用的方法叫 <b>BPE（Byte Pair Encoding）</b>。思路非常朴素：从单个字符开始，统计语料里哪两个相邻片段一起出现得最多，就把它们合并成一个新 token，记下这条合并规则；重复几万到十几万次，词表就建好了。下面用一个 4 个单词的小语料走一遍。</p>
+  <div class="demo" id="bpe-demo">
+    <div class="demo-label"><span>动手试试 · 一步步执行 BPE 合并</span><b>真实算法</b></div>
+    <div class="bpe-grid">
+      <div>
+        <p class="mini-title">语料（单词 × 出现次数）</p>
+        <div id="bpe-words"></div>
+      </div>
+      <div>
+        <p class="mini-title">当前最常见的相邻对</p>
+        <table class="pairs" id="bpe-pairs"></table>
+        <p class="mini-title">已学到的合并规则（按顺序）</p>
+        <ol class="merges" id="bpe-merges"></ol>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" id="bpe-step">合并一次</button>
+      <button class="btn" id="bpe-reset">重置</button>
+      <span class="small muted" id="bpe-info"></span>
+    </div>
+  </div>
+  <div class="note"><span class="tag">后端类比</span>Tokenizer 就像一个确定性的编解码器（类似 Protobuf 的序列化）：同一段文本永远得到同一串 ID，<code>decode(encode(s)) == s</code>。它是在模型训练前单独“训练”好的，之后固定不变，和模型参数是两回事。</div>
+</section>
+
+<!-- 03 -->
+<section class="ch prose" id="ntp">
+  <div class="ch-num">03</div>
+  <h2>预测下一个 Token：模型输出的是一个概率分布</h2>
+  <p>模型每次前向计算，会给词表里全部 128,256 个 token 都打一个分（叫 <b>logits</b>），再用 softmax 换算成加起来等于 1 的概率。下面只画出概率最高的几个候选。</p>
+  <p>选哪个 token 由<b>采样策略</b>决定，这部分代码在模型外面，是你调用 API 时能设置的参数：</p>
+  <ul>
+    <li><b>温度 temperature</b>：把 logits 除以 T 再 softmax。T 小，分布更尖，几乎总选第一名，输出稳定；T 大，分布更平，输出更随机、更有“创意”。</li>
+    <li><b>top-p</b>：只在累计概率达到 p 的头部候选里抽，砍掉长尾里那些离谱的选项。</li>
+  </ul>
+  <div class="demo" id="ntp-demo">
+    <div class="demo-label"><span>动手试试 · 点击一个候选，或让它自己采样</span><b>概率为示意数据</b></div>
+    <div class="ctx" id="ntp-ctx" aria-live="polite"></div>
+    <div class="bars" id="ntp-bars"></div>
+    <div class="row between">
+      <div class="row">
+        <label class="ctl" for="ntp-t">温度 T <input type="range" id="ntp-t" min="0.1" max="2" step="0.05" value="1"><output id="ntp-tv">1.00</output></label>
+        <label class="ctl" for="ntp-p">top-p <input type="range" id="ntp-p" min="0.3" max="1" step="0.05" value="1"><output id="ntp-pv">1.00</output></label>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" id="ntp-sample">按概率采样一个</button>
+      <button class="btn" id="ntp-greedy">贪心：选最高的</button>
+      <button class="btn" id="ntp-auto">自动生成到结束</button>
+      <button class="btn" id="ntp-reset">重置</button>
+    </div>
+  </div>
+  <p>多点几次“重置 → 自动生成”，你会发现同一个开头每次可能续写出不同的句子。这就是同一个问题问两遍，大模型回答不完全一样的原因。把温度拉到 0.1 再试，结果基本就固定了。</p>
+</section>
+
+<!-- 04 -->
+<section class="ch prose" id="arch">
+  <div class="ch-num">04</div>
+  <h2>整体结构：一次前向计算经过哪些层</h2>
+  <p>现在打开 <code>model(tokens)</code> 这个黑盒。今天几乎所有主流大模型都是 <b>Decoder-only Transformer</b>：输入经过一次查表变成向量，然后穿过几十层结构完全相同的 Transformer Block，最后由 LM Head 输出词表上的分数。</p>
+  <div class="demo" id="arch-demo">
+    <div class="demo-label"><span>动手试试 · 播放一次前向传播，或点击任意一层</span><b>Llama 3 8B 的真实形状</b></div>
+    <div class="arch">
+      <div class="stack" id="arch-stack"></div>
+      <div class="info" id="arch-info" aria-live="polite"></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" id="arch-play">播放前向传播</button>
+      <span class="small muted">形状写法 [4, 4096] 表示“4 个 token，每个是 4096 维向量”。</span>
+    </div>
+  </div>
+  <div class="note"><span class="tag">后端类比</span>可以把整个模型看成一条处理管道（pipeline）：每层接收一个 <code>[序列长度, 4096]</code> 的矩阵，输出一个同样形状的矩阵。因为输入输出接口一致，同一种 Block 才能像中间件一样一层层叠上去。8B、70B 模型的区别，主要就是向量维度更宽、层数更多。</div>
+</section>
+
+<!-- 05 -->
+<section class="ch prose" id="embed">
+  <div class="ch-num">05</div>
+  <h2>Embedding：用 ID 查表，得到一个向量</h2>
+  <p>Token ID 只是编号，37046 和 37047 之间没有任何“意思上”的关系。<b>Embedding 层</b>是一张形状为 <code>128256 × 4096</code> 的大表：第 i 行就是 ID 为 i 的 token 对应的向量。这一步没有任何计算，就是按行号取数据。</p>
+  <div class="demo" id="emb-demo">
+    <div class="demo-label"><span>动手试试 · 点一个 token，看它取的是哪一行</span><b>只画出 12 维，实际 4096 维</b></div>
+    <div class="emb-grid">
+      <div>
+        <div class="row" id="emb-chips"></div>
+        <div class="scroll-x" style="margin-top:12px"><table class="emb" id="emb-table"></table></div>
+        <p class="small muted" style="margin:8px 0 0">蓝色为正值，橙色为负值，颜色越深绝对值越大。</p>
+      </div>
+      <div>
+        <p class="mini-title">训练后，意思相近的词向量也靠得近（降到 2 维的示意）</p>
+        <svg id="emb-map" viewBox="0 0 420 300" role="img" aria-label="词向量二维示意图"></svg>
+      </div>
+    </div>
+  </div>
+  <p>这张表一开始是随机数。训练过程中，模型为了更好地猜下一个词，会不断调整每一行的数值，最终让“猫”和“狗”的向量相近，“Python”和“Java”相近，甚至出现 <code>国王 − 男人 + 女人 ≈ 王后</code> 这样的方向关系（图中两条虚线箭头方向和长度几乎一致）。</p>
+  <div class="note"><span class="tag">后端类比</span><code>SELECT vector FROM embedding WHERE id = ?</code>，一个主键查询。区别是这张表的内容是训练出来的。</div>
+</section>
+
+<!-- 06 -->
+<section class="ch prose" id="pos">
+  <div class="ch-num">06</div>
+  <h2>位置编码：让模型知道谁在前、谁在后</h2>
+  <p>下一章要讲的注意力机制有个特点：它把输入当成一个<b>集合</b>来处理，本身不关心顺序。如果不额外告诉它位置，下面两句话在模型眼里是一样的：</p>
+  <div class="demo" id="pos-demo">
+    <div class="demo-label"><span>动手试试 · 打开位置信息</span></div>
+    <div class="pos-cmp">
+      <div class="sent" id="pos-a"></div>
+      <div class="eq" id="pos-eq">=</div>
+      <div class="sent" id="pos-b"></div>
+    </div>
+    <div class="row" style="justify-content:center">
+      <button class="btn" id="pos-toggle" aria-pressed="false">加上位置编号</button>
+    </div>
+  </div>
+  <p>最早的 Transformer 把一组正弦波直接加到向量上。现在 Llama、Qwen、DeepSeek 等模型普遍使用 <b>RoPE（旋转位置编码）</b>：把向量的每两维看成平面上的一根指针，位置是 m 的 token 就把指针转 m × θ 度。不同维度的转速 θ 不同，像时钟的秒针、分针、时针。</p>
+  <p>它的妙处在于：注意力计算的是两个向量的点积，而点积只和两根指针的<b>夹角</b>有关。query 在位置 m、key 在位置 n 时，夹角只取决于 m − n。所以模型天然感知的是“相对距离”。</p>
+  <div class="demo" id="rope-demo">
+    <div class="demo-label"><span>动手试试 · 拖动两个 token 的位置</span><b>蓝 = query，橙 = key</b></div>
+    <div class="row">
+      <label class="ctl" for="rope-m">query 位置 m <input type="range" id="rope-m" min="0" max="40" step="1" value="12"><output id="rope-mv">12</output></label>
+      <label class="ctl" for="rope-n">key 位置 n <input type="range" id="rope-n" min="0" max="40" step="1" value="9"><output id="rope-nv">9</output></label>
+      <button class="btn" id="rope-shift">两个一起往后挪 5 位</button>
+    </div>
+    <div class="dials" id="rope-dials"></div>
+    <p class="cap" id="rope-cap"></p>
+  </div>
+</section>
+
+<!-- 07 -->
+<section class="ch prose" id="attn">
+  <div class="ch-num">07</div>
+  <h2>自注意力：每个 token 去前文里“查”它需要的信息</h2>
+  <p>读到“它”这个字时，你会自动回头找“它”指的是谁。<b>自注意力（Self-Attention）</b>做的就是这件事。每个 token 的向量会被三个矩阵分别投影成三个新向量：</p>
+  <ul>
+    <li><b>Query（Q）</b>：我在找什么信息；</li>
+    <li><b>Key（K）</b>：我这里有什么信息，供别人匹配；</li>
+    <li><b>Value（V）</b>：如果被选中，我交出去的内容。</li>
+  </ul>
+  <p>当前 token 的 Q 和前文每个 token 的 K 做点积，得到相似度分数，softmax 之后变成权重，再按权重把所有 V 加权求和。生成式模型还有一条硬规则：<b>只能看前面，不能看后面</b>（因果掩码），因为生成时后面的字还不存在。</p>
+  <div class="demo" id="att-demo">
+    <div class="demo-label"><span>动手试试 · 点一个 token 当 query，切换不同的注意力头</span><b>权重为示意数据</b></div>
+    <div class="row" id="att-heads"></div>
+    <div class="att-sent" id="att-sent"></div>
+    <div class="att-wrap"><div class="att-mat" id="att-mat"></div></div>
+    <p class="cap" id="att-cap"></p>
+  </div>
+<pre class="code">scores  = Q @ K.T / sqrt(d)        <span class="c"># 每个 query 和每个 key 的相似度，[n, n]</span>
+scores  = scores.masked_fill(future, -inf)   <span class="c"># 因果掩码：右上角全部屏蔽</span>
+weights = softmax(scores, dim=-1)  <span class="c"># 每一行加起来 = 1</span>
+output  = weights @ V              <span class="c"># 按权重把 value 加权求和</span></pre>
+  <p><b>多头注意力</b>：Llama 3 8B 每层有 32 个头并行工作，每个头学到不同的关注模式。上面切换的三个头，就是研究者在真实模型里常观察到的几类：有的头追踪指代关系，有的头只盯着前一个词，有的头把大量注意力放在第一个 token 上（称为 attention sink）。为了省显存，它的 32 个 Query 头共享 8 组 K/V，这个技巧叫 GQA。</p>
+  <div class="note"><span class="tag">后端类比</span>注意力像一次“模糊的 KV 查询”。普通的 <code>map.get(key)</code> 要求精确匹配并返回一个值；注意力拿 query 和所有 key 算相似度，返回所有 value 的加权平均。匹配规则（Q、K、V 三个投影矩阵）是训练出来的。</div>
+</section>
+
+<!-- 08 -->
+<section class="ch prose" id="ffn">
+  <div class="ch-num">08</div>
+  <h2>FFN：每个 token 独立“消化”信息，大部分知识存在这里</h2>
+  <p>注意力负责 token 之间交换信息，<b>FFN（前馈网络）</b>则对每个 token 单独做加工，token 之间互不影响。结构是“先升维、再降维”：4096 维 → 14336 维 → 4096 维，中间用 SwiGLU 门控决定哪些神经元被激活。</p>
+  <div class="demo" id="ffn-demo">
+    <div class="demo-label"><span>动手试试 · 换一个 token，看中间层哪些神经元亮起来</span><b>只画了一小部分神经元</b></div>
+    <div class="ffn-grid">
+      <svg id="ffn-svg" viewBox="0 0 360 260" role="img" aria-label="FFN 神经元示意"></svg>
+      <div>
+        <p style="margin:0 0 8px">当前 token：<b id="ffn-tok" style="color:var(--hot)"></b></p>
+        <p class="small muted" style="margin:0 0 12px" id="ffn-desc"></p>
+        <button class="btn primary" id="ffn-next">换一个 token</button>
+      </div>
+    </div>
+  </div>
+  <p>FFN 的参数量非常大。按 Llama 3 8B 的真实配置算一下每部分各占多少：</p>
+  <div class="demo" id="param-demo">
+    <div class="demo-label"><span>参数量分布 · 由模型配置计算</span><b>hidden 4096 · FFN 14336 · 32 层 · 词表 128256</b></div>
+    <div class="pbar" id="pbar"></div>
+    <div class="plegend" id="plegend"></div>
+  </div>
+  <p>大约七成参数都在 FFN 里。研究发现，很多事实性知识（比如“巴黎是法国首都”）就存储在 FFN 的权重中，它像一个巨大的“键值记忆”。</p>
+
+  <h3>MoE：不是每个 token 都要过所有参数</h3>
+  <p>想让模型更聪明就要更多参数，但参数越多每个 token 算得越慢。<b>MoE（Mixture of Experts，混合专家）</b>的做法是把一个大 FFN 拆成很多个小 FFN（专家），再加一个<b>路由器</b>给每个 token 只挑选少数几个专家。比如 Mixtral 8x7B 有 8 个专家、每个 token 选 2 个；DeepSeek-V3 总参数 671B，但每个 token 只激活约 37B。</p>
+  <div class="demo" id="moe-demo">
+    <div class="demo-label"><span>动手试试 · 路由器为每个 token 选 2 个专家</span><b>8 选 2，路由结果为示意</b></div>
+    <div class="moe-seq" id="moe-seq"></div>
+    <div class="experts" id="moe-experts"></div>
+    <div class="row">
+      <button class="btn primary" id="moe-next">路由下一个 token</button>
+      <button class="btn" id="moe-reset">重置</button>
+      <span class="small muted" id="moe-info"></span>
+    </div>
+  </div>
+  <div class="note"><span class="tag">后端类比</span>MoE 的路由器就是负载均衡器，专家就是后端实例。训练时还要专门加一项“负载均衡损失”，防止路由器把所有请求都打到同一个专家上，和你做服务治理时担心的热点问题一模一样。</div>
+</section>
+
+<!-- 09 -->
+<section class="ch prose" id="block">
+  <div class="ch-num">09</div>
+  <h2>残差连接与归一化：让 32 层能稳定地叠起来</h2>
+  <p>把注意力和 FFN 组合起来，再加上两个小部件，就是一个完整的 Transformer Block：</p>
+  <div class="demo">
+    <div class="demo-label"><span>一个 Transformer Block 的结构</span></div>
+    <div class="ffn-grid">
+      <svg viewBox="0 0 320 400" role="img" aria-label="Transformer Block 结构图" style="max-width:320px">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+        <text x="130" y="20" class="sv-txt" text-anchor="middle">输入 x  [n, 4096]</text>
+        <line x1="130" y1="28" x2="130" y2="372" class="sv-line"/>
+        <rect x="70" y="52" width="120" height="34" rx="7" class="sv-box"/><text x="130" y="74" class="sv-txt" text-anchor="middle">RMSNorm</text>
+        <rect x="70" y="102" width="120" height="38" rx="7" class="sv-boxa"/><text x="130" y="126" class="sv-txt" text-anchor="middle">自注意力</text>
+        <circle cx="130" cy="168" r="13" class="sv-box"/><text x="130" y="173" class="sv-txt" text-anchor="middle">+</text>
+        <path d="M130,40 H250 V168 H146" class="sv-line" marker-end="url(#ah)" style="stroke:var(--hot)"/>
+        <text x="256" y="108" class="sv-mut">残差</text>
+        <rect x="70" y="200" width="120" height="34" rx="7" class="sv-box"/><text x="130" y="222" class="sv-txt" text-anchor="middle">RMSNorm</text>
+        <rect x="70" y="250" width="120" height="38" rx="7" class="sv-boxa"/><text x="130" y="274" class="sv-txt" text-anchor="middle">FFN</text>
+        <circle cx="130" cy="316" r="13" class="sv-box"/><text x="130" y="321" class="sv-txt" text-anchor="middle">+</text>
+        <path d="M130,186 H250 V316 H146" class="sv-line" marker-end="url(#ah)" style="stroke:var(--hot)"/>
+        <text x="256" y="256" class="sv-mut">残差</text>
+        <text x="130" y="392" class="sv-txt" text-anchor="middle">输出  [n, 4096] → 下一层</text>
+      </svg>
+<pre class="code" style="margin:0"><span class="k">def</span> block(x):
+    x = x + attention(rms_norm(x))
+    x = x + ffn(rms_norm(x))
+    <span class="k">return</span> x
+
+<span class="k">def</span> model(ids):
+    x = embedding[ids]
+    <span class="k">for</span> layer <span class="k">in</span> range(32):
+        x = block(x)
+    x = rms_norm(x)
+    <span class="k">return</span> x @ lm_head   <span class="c"># 下一章</span></pre>
+    </div>
+  </div>
+  <ul>
+    <li><b>残差连接</b>（<code>x = x + f(x)</code>）：每个子层只计算一个“增量”加回原输入，而不是替换掉原输入。信息和梯度都能沿着这条“直通车道”穿过几十层，深层网络才训练得动。</li>
+    <li><b>RMSNorm</b>：在进入子层前，把向量的数值尺度归一化，防止数值越叠越大或越来越小。</li>
+  </ul>
+  <div class="note"><span class="tag">后端类比</span>残差连接像在请求上下文里打 patch：每个中间件读取当前 context，往里追加自己的修改，原始数据一直保留在主干上。</div>
+</section>
+
+<!-- 10 -->
+<section class="ch prose" id="lmhead">
+  <div class="ch-num">10</div>
+  <h2>LM Head：把向量变回“词表上每个 token 的分数”</h2>
+  <p>经过 32 层之后，每个位置都有一个 4096 维向量。<b>LM Head</b> 是一个 <code>4096 × 128256</code> 的矩阵，做一次矩阵乘法，就给词表里每个 token 算出一个分数（logit）。生成时只用<b>最后一个位置</b>的那一行，因为它看过了全部前文。</p>
+  <div class="demo" id="lm-demo">
+    <div class="demo-label"><span>动手试试 · 输入“我爱写代码”之后，词表上的分数分布</span><b>只画了 480 个 token，实际 128,256 个</b></div>
+    <canvas id="lm-canvas" height="170" aria-label="logits 分布图"></canvas>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="lm-logit" aria-pressed="true">原始分数 logits</button>
+      <button class="btn" id="lm-prob" aria-pressed="false">softmax 之后的概率</button>
+    </div>
+    <div class="top5" id="lm-top"></div>
+  </div>
+  <p>切换到概率视图可以看到：softmax 会把分数差距指数级放大，绝大多数 token 的概率几乎为 0，只有头部几个候选真正有机会被选中。然后就回到了第 03 章的采样步骤。</p>
+  <p class="small muted">有些小模型会让 LM Head 和 Embedding 共用同一张表（weight tying）来节省参数；Llama 3 8B 没有共用，所以前面参数分布图里两者各占约 5.3 亿。</p>
+</section>
+
+<!-- 11 -->
+<section class="ch prose" id="kv">
+  <div class="ch-num">11</div>
+  <h2>KV Cache：生成时为什么不用每次都从头算</h2>
+  <p>回看第 01 章的循环：每生成一个新 token，都要把整个序列再喂给模型一次。但前文 token 的 K 和 V 向量在上一轮已经算过了，而且不会变（因果掩码保证前面的 token 看不到后面）。所以推理引擎会把它们缓存起来，新一轮只计算新 token 自己的 Q、K、V，这就是 <b>KV Cache</b>。</p>
+  <div class="demo" id="kv-demo">
+    <div class="demo-label"><span>动手试试 · 一步步生成，对比有无缓存的计算量</span></div>
+    <div class="kv-row"><span class="rl">token</span><span id="kv-toks" class="row" style="gap:6px"></span></div>
+    <div class="kv-row"><span class="rl">K 缓存</span><span id="kv-k" class="row" style="gap:6px"></span></div>
+    <div class="kv-row"><span class="rl">V 缓存</span><span id="kv-v" class="row" style="gap:6px"></span></div>
+    <p class="cap" id="kv-cap"></p>
+    <div class="cmp2">
+      <div><div class="small muted">不用缓存：累计处理的 token 数</div><div class="big" id="kv-no">0</div></div>
+      <div><div class="small muted">使用 KV Cache：累计处理的 token 数</div><div class="big" id="kv-yes" style="color:var(--good)">0</div></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" id="kv-step">下一步</button>
+      <button class="btn" id="kv-reset">重置</button>
+    </div>
+  </div>
+  <p>这也解释了推理服务的两个核心指标：<b>Prefill</b> 阶段并行处理整段 prompt，决定首 token 延迟（TTFT）；<b>Decode</b> 阶段一次只出一个 token，决定每秒输出 token 数。</p>
+  <p>代价是显存。KV Cache 的大小可以精确算出来：</p>
+  <div class="demo" id="kvcalc">
+    <div class="demo-label"><span>KV Cache 显存计算器 · Llama 3 8B，FP16</span></div>
+    <div class="row">
+      <label class="ctl" for="kc-len">上下文长度 <input type="range" id="kc-len" min="0" max="7" step="1" value="3"><output id="kc-lenv">8K</output></label>
+      <label class="ctl" for="kc-bs">并发请求数 <input type="range" id="kc-bs" min="1" max="64" step="1" value="8"><output id="kc-bsv">8</output></label>
+    </div>
+    <div class="calc-out" id="kc-out"></div>
+  </div>
+  <div class="note"><span class="tag">后端类比</span>KV Cache 就是记忆化（memoization）。像 vLLM 这类推理引擎用 PagedAttention 把 KV Cache 按页管理，思路和操作系统的虚拟内存分页如出一辙；“多个请求共享相同的 system prompt 前缀缓存”也和 CDN 缓存公共资源是一个道理。</div>
+</section>
+
+<div class="part-head">
+  <div class="eyebrow">PART 2</div>
+  <h2>训练：模型是怎么学会的</h2>
+  <p>上面所有矩阵（Embedding 表、Q/K/V 投影、FFN、LM Head）里的 80 亿个数字，一开始都是随机的。训练就是把它们调到合适的值。</p>
+</div>
+
+<!-- 12 -->
+<section class="ch prose" id="train">
+  <div class="ch-num">12</div>
+  <h2>训练全景：三个阶段，各学一种能力</h2>
+  <p>不论哪个阶段，模型的结构都不变，变的只是<b>喂给它什么数据</b>、<b>用什么标准评判它</b>。</p>
+  <div class="stages3">
+    <div class="st3"><div class="n">阶段 1</div><h4>预训练 Pre-training</h4>
+      <dl><dt>数据</dt><dd>网页、书籍、代码、论文，数万亿 token</dd><dt>目标</dt><dd>猜下一个 token</dd><dt>成本</dt><dd>成千上万张 GPU，数周到数月</dd></dl>
+      <div class="an">学到：语言、世界知识、推理的雏形</div></div>
+    <div class="st3"><div class="n">阶段 2</div><h4>监督微调 SFT</h4>
+      <dl><dt>数据</dt><dd>人工或模型编写的高质量对话、工具调用、Agent 轨迹</dd><dt>目标</dt><dd>仍然是猜下一个 token，但只在“回答”部分计分</dd><dt>规模</dt><dd>数万到数百万条样本</dd></dl>
+      <div class="an">学到：对话格式、听从指令、调用工具</div></div>
+    <div class="st3"><div class="n">阶段 3</div><h4>强化学习 RL</h4>
+      <dl><dt>数据</dt><dd>题目 / 任务 + 打分规则</dd><dt>目标</dt><dd>让高分回答出现的概率变大</dd><dt>特点</dt><dd>模型自己生成答案，自己从结果中学</dd></dl>
+      <div class="an">学到：更强的推理、更符合人类偏好</div></div>
+  </div>
+  <div class="note"><span class="tag">打个比方</span>预训练像读遍整个图书馆；SFT 像跟着师傅看示范、学规矩；RL 像自己刷题，对完答案再总结经验。工具调用和 Agent 轨迹不是独立的阶段，而是 SFT 和 RL 里专门的一类数据。</div>
+</section>
+
+<!-- 13 -->
+<section class="ch prose" id="pretrain">
+  <div class="ch-num">13</div>
+  <h2>预训练：在海量文本上练习“猜下一个”</h2>
+  <p>预训练的数据不需要人工标注：任何一段文本本身就是答案。把句子<b>错开一位</b>，输入的第 i 个位置对应的“标准答案”就是原文第 i+1 个 token。一句 8 个 token 的话，天然就是 7 道题，而且因为有因果掩码，这 7 道题可以在一次前向计算里并行算完。</p>
+  <div class="demo" id="pt-demo">
+    <div class="demo-label"><span>动手试试 · 点击一列看这道题，再点“训练一步”</span><b>概率为示意数据</b></div>
+    <div class="scroll-x"><div class="shift" id="pt-grid"></div></div>
+    <p class="cap" id="pt-cap"></p>
+    <div class="row" style="margin-top:6px">
+      <button class="btn primary" id="pt-step">训练一步</button>
+      <button class="btn" id="pt-reset">重置</button>
+      <span class="small muted">平均 loss：<b id="pt-loss" style="font-family:var(--font-mono);color:var(--ink)"></b></span>
+    </div>
+    <svg id="pt-chart" viewBox="0 0 600 140" role="img" aria-label="loss 随训练步数下降的曲线" style="width:100%;margin-top:12px"></svg>
+  </div>
+  <p>评判标准叫<b>交叉熵损失</b>：<code>loss = −ln(p)</code>，p 是模型给正确答案的概率。猜得越准，loss 越小：</p>
+  <table class="simple"><tr><th>正确答案的概率 p</th><td>0.9</td><td>0.5</td><td>0.1</td><td>0.01</td></tr><tr><th>loss = −ln p</th><td>0.11</td><td>0.69</td><td>2.30</td><td>4.61</td></tr></table>
+  <p>每一步训练用<b>反向传播</b>算出 80 亿个参数各自该往哪个方向调、调多少，然后每个参数都微调一点点（梯度下降）。Llama 3 的预训练用了超过 15 万亿个 token，这个过程要重复几百万步。</p>
+  <div class="note"><span class="tag">后端类比</span>预训练最耗人力的部分其实是数据工程：抓取、去重、过滤低质量和有害内容、按领域配比，本质是一条超大规模的 ETL 管道。数据质量对最终效果的影响，往往比模型结构的小改动更大。</div>
+  <p>预训练结束得到的叫<b>基座模型（Base Model）</b>。它很博学，但只会“续写”：你问它一个问题，它可能接着写出更多问题，因为网页上的问题后面经常跟着别的问题。</p>
+</section>
+
+<!-- 14 -->
+<section class="ch prose" id="sft">
+  <div class="ch-num">14</div>
+  <h2>SFT：教会模型“对话”这种格式</h2>
+  <p><b>SFT（Supervised Fine-Tuning，监督微调）</b>用大量“问题 → 理想回答”的样例继续训练。训练方式和预训练完全一样，还是猜下一个 token，只有两点不同：</p>
+  <ol>
+    <li>数据用<b>聊天模板</b>包装，用特殊 token 标出每段话是谁说的；</li>
+    <li><b>只在助手的回答上计算 loss</b>（loss mask）。system 和 user 的部分模型只是“看”，不需要学会去生成它们。</li>
+  </ol>
+  <div class="demo" id="sft-demo">
+    <div class="demo-label"><span>一条 SFT 样本，模型实际看到的文本</span><b>ChatML 风格模板</b></div>
+    <div class="chat" id="sft-chat"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="sft-mask" aria-pressed="false">显示 loss mask</button>
+      <span class="small muted">打开后，高亮部分计算 loss，其余部分不计算。</span>
+    </div>
+  </div>
+  <div class="vs">
+    <div><h5>SFT 之前（基座模型）</h5><div class="q">法国的首都是哪里？</div><div class="a">德国的首都是哪里？英国的首都是哪里？以下是欧洲各国首都的常见考题……</div></div>
+    <div><h5>SFT 之后（对话模型）</h5><div class="q">法国的首都是哪里？</div><div class="a">法国的首都是巴黎。</div></div>
+  </div>
+  <div class="note"><span class="tag">后端类比</span>聊天模板相当于协议的报文格式：<code>&lt;|im_start|&gt;</code> 和 <code>&lt;|im_end|&gt;</code> 就是帧头和帧尾。你调用 API 时传的 <code>messages</code> 数组，服务端会按模型对应的模板拼成这样一长串文本再交给模型。</div>
+</section>
+
+<!-- 15 -->
+<section class="ch prose" id="toolcall">
+  <div class="ch-num">15</div>
+  <h2>工具调用：模型只负责“写请求”，执行的是你的代码</h2>
+  <p>模型本身没法联网、读数据库、调接口，它能做的只有生成文本。<b>工具调用（Tool Call / Function Calling）</b>的原理是：在上下文里告诉模型有哪些工具及其参数格式（JSON Schema），模型在需要时生成一段特定格式的文本，表示“我要调用某个工具、参数是这些”。你的服务解析这段文本，真正去执行，再把结果拼回上下文，让模型接着生成。</p>
+  <div class="demo" id="tc-demo">
+    <div class="demo-label"><span>动手试试 · 一步步看一次完整的工具调用</span><b>点“下一步”</b></div>
+    <div class="seq" id="tc-seq">
+      <div class="lane">用户<small>浏览器 / App</small></div>
+      <div class="lane">你的服务<small>后端 / Agent 运行时</small></div>
+      <div class="lane">大模型<small>只会生成 token</small></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" id="tc-next">下一步</button>
+      <button class="btn" id="tc-reset">重置</button>
+      <span class="small muted" id="tc-info"></span>
+    </div>
+    <div class="seq-ctx">
+      <p class="mini-title">模型那一侧看到的完整上下文（橙色是模型自己生成的部分）</p>
+      <div class="chat" id="tc-ctx"></div>
+    </div>
+  </div>
+  <p>关键点：对模型来说，工具定义、工具调用、工具返回结果全都只是上下文里的 token。模型怎么学会“该调用工具的时候输出 <code>&lt;tool_call&gt;</code>、参数写成合法 JSON”？靠的是 SFT 和 RL 阶段大量这种格式的训练样本。</p>
+  <div class="note"><span class="tag">后端类比</span>工具调用就是 RPC：模型是写请求体的客户端，你的服务是执行方。所以一切服务端的老规矩都适用：参数要校验（模型可能写出非法 JSON 或越权参数），要有超时和重试，有副作用的操作（转账、删数据）要做权限控制和人工确认。</div>
+</section>
+
+<!-- 16 -->
+<section class="ch prose" id="agent">
+  <div class="ch-num">16</div>
+  <h2>Agent 轨迹：把多轮工具调用串成一次完整任务</h2>
+  <p><b>Agent</b> 就是让模型在一个循环里反复调用工具，直到任务完成。一次任务从头到尾的完整记录（用户需求、每一步的思考、调用、工具返回、最终回答）叫做一条<b>轨迹（trajectory）</b>。</p>
+<pre class="code">messages = [system_prompt, user_request]
+<span class="k">while</span> <span class="k">True</span>:
+    reply = llm(messages, tools=TOOLS)     <span class="c"># 模型决定：直接回答，还是调用工具</span>
+    messages.append(reply)
+    <span class="k">if</span> <span class="k">not</span> reply.tool_calls:
+        <span class="k">break</span>                              <span class="c"># 没有工具调用 = 任务完成</span>
+    <span class="k">for</span> call <span class="k">in</span> reply.tool_calls:
+        result = execute(call)             <span class="c"># 你的代码：跑命令、读文件、调接口</span>
+        messages.append(tool_message(call.id, result))</pre>
+  <div class="demo" id="ag-demo">
+    <div class="demo-label"><span>动手试试 · 播放一条编程 Agent 的轨迹</span><b>示例轨迹</b></div>
+    <div class="row">
+      <button class="btn primary" id="ag-play">播放轨迹</button>
+      <button class="btn" id="ag-all">全部显示</button>
+      <button class="btn" id="ag-mask" aria-pressed="false">显示训练时的 loss mask</button>
+    </div>
+    <div class="traj" id="ag-traj"></div>
+  </div>
+  <p>用轨迹训练 Agent 能力时，<b>只对模型自己生成的部分计算 loss</b>（思考、工具调用、最终回答），工具返回的内容是环境给的，模型不需要学会“编造”测试输出。打开上面的 loss mask 开关就能看到这个区分。</p>
+  <p>高质量轨迹从哪里来？</p>
+  <ul>
+    <li><b>人工标注</b>：专家在真实环境里完成任务，把过程记下来，成本高；</li>
+    <li><b>拒绝采样</b>：让现有模型对同一任务跑很多次，只保留最终成功的轨迹（比如测试全部通过），拿来做 SFT；</li>
+    <li><b>在环境中做 RL</b>：给模型一个沙箱（代码仓库、浏览器、终端），让它自己探索，按任务是否完成给奖励。这就是下一章。</li>
+  </ul>
+</section>
+
+<!-- 17 -->
+<section class="ch prose" id="rl">
+  <div class="ch-num">17</div>
+  <h2>强化学习：自己尝试，按结果打分</h2>
+  <p>SFT 是“照着标准答案抄”，模型最多学到和示范一样好。<b>强化学习（RL）</b>换了一种方式：不给标准过程，只给题目和打分规则。模型自己生成回答，得分高的回答，就提高其中每个 token 的概率；得分低的，就降低。</p>
+  <div class="rl-cards">
+    <div><h4>RLHF：分数来自人类偏好</h4><p>让人对同一问题的两个回答选出更好的那个，用这些对比数据训练一个“奖励模型”给回答打分。适合“有没有礼貌、写得好不好”这类没有标准答案的问题。</p></div>
+    <div><h4>RLVR：分数来自可验证的结果</h4><p>数学题对比最终答案，编程题跑单元测试，Agent 任务检查是否完成。规则判定，不会被糊弄。近年推理模型能力的大幅提升主要来自这一类。</p></div>
+  </div>
+  <p>下面演示 DeepSeek 推广开的 <b>GRPO</b> 算法的核心思想：对同一道题采样一组回答，用组内平均分当基准，比平均好的加强，比平均差的削弱。</p>
+  <div class="demo" id="rl-demo">
+    <div class="demo-label"><span>动手试试 · 题目：17 × 24 = ?</span><b>奖励规则：最终答案等于 408 得 1 分，否则 0 分</b></div>
+    <div class="row">
+      <button class="btn primary" id="rl-sample">① 采样 6 个回答</button>
+      <button class="btn" id="rl-update">② 按优势更新模型</button>
+      <button class="btn" id="rl-reset">重置</button>
+    </div>
+    <div class="grpo" id="rl-group"></div>
+    <p class="cap" id="rl-cap"></p>
+    <svg id="rl-chart" viewBox="0 0 600 150" role="img" aria-label="模型答对概率随训练轮数变化" style="width:100%;margin-top:6px"></svg>
+  </div>
+  <p>注意演示里的一个细节：如果一组 6 个回答<b>全对或全错</b>，每个回答的优势都是 0，这一轮什么也学不到。所以 RL 的题目难度要适中，太简单或太难都浪费算力。</p>
+  <div class="note hot"><span class="tag">常见坑：奖励作弊（reward hacking）</span>模型会想尽办法拿高分，而不一定是你想要的那种高分。比如奖励是“测试通过”，模型可能学会直接改测试用例。所以奖励规则的设计非常关键，和设计防刷接口的思路很像。</div>
+  <p class="small muted">另外还有 <b>DPO</b> 这类方法：直接用“好回答 / 差回答”的成对数据调整模型，不需要单独的奖励模型和在线采样，实现更简单，常用于偏好对齐。</p>
+</section>
+
+<!-- 18 -->
+<section class="ch prose" id="cheat">
+  <div class="ch-num">18</div>
+  <h2>后端视角速查表</h2>
+  <table class="cheat">
+    <thead><tr><th>概念</th><th>后端类比</th><th>一句话</th></tr></thead>
+    <tbody>
+      <tr><td>Token</td><td>字典编码后的整数 key</td><td>模型读写的最小单位</td></tr>
+      <tr><td>Tokenizer</td><td>确定性的编解码器</td><td>文本和 ID 数组的双向转换，独立于模型训练</td></tr>
+      <tr><td>NTP</td><td>纯函数 + while 循环</td><td>每次只预测下一个 token，循环生成整段</td></tr>
+      <tr><td>Embedding</td><td>按主键查表</td><td>ID → 4096 维向量</td></tr>
+      <tr><td>RoPE</td><td>给消息加序号</td><td>按位置旋转向量，让模型感知相对距离</td></tr>
+      <tr><td>自注意力</td><td>模糊匹配的 KV 查询</td><td>每个 token 从前文按相似度加权取信息</td></tr>
+      <tr><td>FFN</td><td>每个请求独立执行的处理函数</td><td>逐 token 加工，存放大量知识</td></tr>
+      <tr><td>MoE</td><td>负载均衡 + 多实例</td><td>每个 token 只路由给少数专家</td></tr>
+      <tr><td>残差连接</td><td>在 context 上打 patch</td><td>每层只加增量，保证深层可训练</td></tr>
+      <tr><td>LM Head</td><td>128k 类的分类器</td><td>给词表上每个 token 打分</td></tr>
+      <tr><td>KV Cache</td><td>记忆化缓存</td><td>保存前文 K/V，生成时不重复计算</td></tr>
+      <tr><td>预训练</td><td>超大规模 ETL + 批处理</td><td>在万亿 token 上练习猜下一个</td></tr>
+      <tr><td>SFT</td><td>按协议格式喂样例</td><td>学会对话模板和听从指令</td></tr>
+      <tr><td>工具调用</td><td>RPC，模型写请求体</td><td>模型生成调用，你的服务执行</td></tr>
+      <tr><td>Agent 轨迹</td><td>完整的请求链路日志</td><td>多步“思考 → 调用 → 观察”的记录</td></tr>
+      <tr><td>RL</td><td>指标驱动的迭代优化</td><td>按结果打分，强化得分高的行为</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>
+  模型尺寸、词表大小、参数量与 KV Cache 计算均依据 Llama 3 8B 公开配置（hidden 4096、32 层、32 个 Query 头 / 8 个 KV 头、FFN 14336、词表 128256）。分词演示使用简化的玩具分词器，概率与注意力权重为示意数据，用来说明机制，不代表任何真实模型的输出。
+</footer>
+</main>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $ = (s, r=document) => r.querySelector(s);
+const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+function fnv(s){let h=2166136261>>>0;for(const ch of s){h^=ch.codePointAt(0);h=Math.imul(h,16777619)>>>0;}return h>>>0;}
+function toyId(t){return 256 + fnv(t) % 128000;}
+function softmax(arr){const m=Math.max(...arr);const e=arr.map(v=>Math.exp(v-m));const s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s);}
+const TOKC = ['var(--t1)','var(--t2)','var(--t3)','var(--t4)','var(--t5)','var(--t6)'];
+const themeCbs = [];
+function onTheme(cb){themeCbs.push(cb);}
+function fireTheme(){themeCbs.forEach(f=>{try{f();}catch(e){}});}
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', fireTheme);
+new MutationObserver(fireTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* ---------- TOC 高亮 ---------- */
+(function(){
+  const links=[...document.querySelectorAll('nav.toc a')];
+  const map=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+  if(!('IntersectionObserver' in window)) return;
+  const io=new IntersectionObserver(es=>{
+    es.forEach(e=>{ if(e.isIntersecting){ links.forEach(l=>l.classList.remove('active')); const a=map.get(e.target.id); if(a) a.classList.add('active'); } });
+  },{rootMargin:'-20% 0px -70% 0px'});
+  document.querySelectorAll('section.ch').forEach(s=>io.observe(s));
+})();
+
+/* ---------- 02 分词 ---------- */
+const EN_VOCAB = new Set(["the","a","an","is","are","i","you","we","love","like","write","writing","code","coding","python","java","go","model","models","token","tokens","learn","learning","large","language","hello","world","back","end","developer","develop","er","ers","ing","ed","est","s","ly","un","re","pre","believ","able","trans","form","former","ize","izer","izat","ion","tion","data","base","server","api","script","how","what","this","that","it","to","of","and","in","on","for","with","work","works","next","predict","chat","gpt","bug","bugs","test","tests","run","fix"]);
+const ZH_DICT = new Set(["你好","我是","后端","开发","工程师","大模型","模型","今天","天气","学习","人工智能","人工","智能","我们","编码","预测","下一个","代码","文本","数据","服务","接口","数据库","程序员","因为","所以","可以","什么","怎么","一个"]);
+function splitEn(word){
+  if(EN_VOCAB.has(word.toLowerCase())) return [word];
+  const out=[]; let i=0;
+  while(i<word.length){
+    let L=Math.min(word.length-i,12);
+    for(;L>1;L--){ if(EN_VOCAB.has(word.substr(i,L).toLowerCase())) break; }
+    out.push(word.substr(i,L)); i+=L;
+  }
+  return out;
+}
+function splitZh(run){
+  const ch=Array.from(run), out=[]; let i=0;
+  while(i<ch.length){
+    let L=Math.min(4,ch.length-i);
+    for(;L>1;L--){ if(ZH_DICT.has(ch.slice(i,i+L).join(''))) break; }
+    out.push(ch.slice(i,i+L).join('')); i+=L;
+  }
+  return out;
+}
+function toyTokenize(text){
+  const re=/( ?[A-Za-z]+)|(\d{1,3})|([一-鿿]+)|(\s+)|([\s\S])/gu;
+  const toks=[]; let m;
+  while((m=re.exec(text))){
+    if(m[1]){ const sp=m[1][0]===' '; const w=sp?m[1].slice(1):m[1]; const parts=splitEn(w); if(sp) parts[0]=' '+parts[0]; toks.push(...parts); }
+    else if(m[3]) toks.push(...splitZh(m[3]));
+    else toks.push(m[0]);
+  }
+  return toks;
+}
+(function(){
+  const inp=$('#tok-input'), out=$('#tok-out'), stats=$('#tok-stats'), btn=$('#tok-showid');
+  let showId=true;
+  function render(){
+    const toks=toyTokenize(inp.value);
+    out.innerHTML=toks.map((t,i)=>{
+      const vis=esc(t).replace(/ /g,'<span class="sp">␣</span>').replace(/\n/g,'<span class="sp">↵</span>');
+      return `<span class="tok" style="background:${TOKC[i%6]};animation-delay:${Math.min(i*12,400)}ms">${vis}${showId?`<span class="id">${toyId(t)}</span>`:''}</span>`;
+    }).join('');
+    const chars=Array.from(inp.value).length;
+    stats.innerHTML=`字符数 <b>${chars}</b><span>token 数 <b>${toks.length}</b></span><span>平均每个 token <b>${toks.length?(chars/toks.length).toFixed(2):0}</b> 个字符</span>`;
+  }
+  inp.addEventListener('input',render);
+  btn.addEventListener('click',()=>{showId=!showId;btn.setAttribute('aria-pressed',showId);render();});
+  render();
+})();
+
+/* ---------- BPE ---------- */
+(function(){
+  const INIT=[["low",5],["lower",2],["newest",6],["widest",3]];
+  let st;
+  function reset(){ st={words:INIT.map(([w,n])=>({sym:w.split(''),n})),merges:[],last:null}; render(); }
+  function pairs(){
+    const m=new Map();
+    for(const w of st.words) for(let i=0;i<w.sym.length-1;i++){const k=w.sym[i]+'\u0001'+w.sym[i+1]; m.set(k,(m.get(k)||0)+w.n);}
+    return [...m.entries()].sort((a,b)=>b[1]-a[1]);
+  }
+  function step(){
+    const pc=pairs(); if(!pc.length) return;
+    const [k,c]=pc[0]; const [a,b]=k.split('\u0001');
+    for(const w of st.words){ const s=[]; for(let i=0;i<w.sym.length;i++){ if(i<w.sym.length-1&&w.sym[i]===a&&w.sym[i+1]===b){s.push(a+b);i++;} else s.push(w.sym[i]); } w.sym=s; }
+    st.merges.push({a,b,c}); st.last=a+b; render();
+  }
+  function render(){
+    $('#bpe-words').innerHTML=st.words.map(w=>`<div class="bpe-word">${w.sym.map(s=>`<span class="sym${s===st.last?' new':''}">${esc(s)}</span>`).join('')}<span class="bpe-count">× ${w.n}</span></div>`).join('');
+    const pc=pairs().slice(0,5);
+    $('#bpe-pairs').innerHTML=pc.length?pc.map(([k,c],i)=>{const [a,b]=k.split('\u0001');return `<tr class="${i===0?'top':''}"><td>${esc(a)} + ${esc(b)}</td><td>${c} 次</td><td>${i===0?'← 下一个合并':''}</td></tr>`;}).join(''):'<tr><td>所有单词都已合并成一个 token</td></tr>';
+    $('#bpe-merges').innerHTML=st.merges.map(m=>`<li>${esc(m.a)} + ${esc(m.b)} → ${esc(m.a+m.b)}</li>`).join('')||'<li class="muted" style="list-style:none;margin-left:-1.6em">还没有</li>';
+    const vocab=new Set(); st.words.forEach(w=>w.sym.forEach(s=>vocab.add(s)));
+    const base=new Set(INIT.map(x=>x[0]).join('').split(''));
+    $('#bpe-info').textContent=`词表大小：${base.size} 个基础字符 + ${st.merges.length} 条合并 = ${base.size+st.merges.length}`;
+    $('#bpe-step').disabled=!pairs().length;
+  }
+  $('#bpe-step').addEventListener('click',step);
+  $('#bpe-reset').addEventListener('click',reset);
+  reset();
+})();
+
+/* ---------- 03 NTP ---------- */
+(function(){
+  const PROMPT=["今天","天气","很"];
+  const D={
+    start:[["好",3.0],["热",2.5],["冷",2.2],["不错",1.9],["晴朗",1.3],["糟糕",0.9],["闷",0.7]],
+    A:[["，",2.8],["。",2.2],["！",1.6],["适合",1.1],["啊",0.6]],
+    B:[["，",2.6],["。",2.0],["！",1.4],["啊",1.2],["了",1.0]],
+    C:[["，",2.6],["。",2.1],["了",1.3],["！",1.0]],
+    comma:[["我们",2.4],["适合",2.2],["记得",1.8],["不如",1.3],["但是",1.0]],
+    women:[["去",2.4],["一起",2.2],["出去",1.8],["决定",1.2]],
+    shihe:[["出门",2.4],["跑步",2.0],["散步",1.9],["写代码",1.3]],
+    jide:[["带伞",2.3],["多喝水",2.2],["加衣服",2.0],["防晒",1.6]],
+    D:[["走走",2.2],["散步",2.0],["吃饭",1.6],["跑步",1.4]],
+    E:[["。",3.0],["！",2.2],["吧",1.8]],
+    F:[["。",2.5],["！",2.0],["，",1.2]],
+    G:[["<eos>",3.2],["明天",1.4]],
+    mingtian:[["也",2.2],["会",1.6]],
+    H:[["很",2.6],["变",1.2]],
+    bian:[["冷",2.5],["热",2.0]],
+    end:[["<eos>",5]]
+  };
+  const KEY={"很":"start","好":"A","不错":"A","晴朗":"A","热":"B","闷":"B","冷":"C","糟糕":"C","，":"comma","我们":"women","适合":"shihe","记得":"jide",
+    "出门":"D","不如":"D","但是":"D","去":"D","一起":"D","出去":"D","决定":"D",
+    "散步":"E","走走":"E","吃饭":"E","跑步":"E","写代码":"E","带伞":"E","多喝水":"E","加衣服":"E","防晒":"E",
+    "吧":"F","啊":"F","了":"F","。":"G","！":"G","明天":"mingtian","也":"H","会":"H","变":"bian"};
+  let gen=[], done=false, picked=null, autoTimer=null;
+  const T=$('#ntp-t'), P=$('#ntp-p');
+  function dist(){
+    if(gen.length>=22) return D.end;
+    const last=gen.length?gen[gen.length-1]:PROMPT[PROMPT.length-1];
+    return D[KEY[last]]||D.F;
+  }
+  function compute(){
+    const d=dist(); const t=parseFloat(T.value); const p=parseFloat(P.value);
+    const probs=softmax(d.map(x=>x[1]/t));
+    const items=d.map((x,i)=>({tok:x[0],p:probs[i]})).sort((a,b)=>b.p-a.p);
+    let cum=0; items.forEach(it=>{ it.keep = cum < p - 1e-9 || cum===0; cum+=it.p; });
+    const ks=items.filter(i=>i.keep).reduce((a,b)=>a+b.p,0);
+    items.forEach(it=>it.q=it.keep?it.p/ks:0);
+    return items;
+  }
+  function render(){
+    $('#ntp-tv').textContent=parseFloat(T.value).toFixed(2);
+    $('#ntp-pv').textContent=parseFloat(P.value).toFixed(2);
+    $('#ntp-ctx').innerHTML=PROMPT.join('')+gen.map(g=>g==='<eos>'?'':`<span class="gen">${esc(g)}</span>`).join('')+(done?'<span class="eos">&lt;eos&gt; 生成结束</span>':'<span class="muted">▍</span>');
+    const bars=$('#ntp-bars');
+    if(done){ bars.innerHTML='<p class="small muted" style="margin:0">模型输出了结束标记 &lt;eos&gt;，循环退出。点“重置”再来一次。</p>'; }
+    else {
+      const items=compute(); const mx=Math.max(...items.map(i=>i.p));
+      bars.innerHTML=items.map(it=>`<button class="bar-row${it.keep?'':' cut'}${picked===it.tok?' picked':''}" data-tok="${esc(it.tok)}" ${it.keep?'':'disabled'} aria-label="选择 ${esc(it.tok)}"><span class="lbl">${esc(it.tok)}</span><span class="track"><span class="fill" style="display:block;width:${(it.p/mx*100).toFixed(1)}%"></span></span><span class="pct">${(it.q*100).toFixed(1)}%</span></button>`).join('');
+    }
+    ['#ntp-sample','#ntp-greedy','#ntp-auto'].forEach(s=>$(s).disabled=done);
+  }
+  function push(tok){
+    if(done) return;
+    if(tok==='<eos>'){ done=true; gen.push(tok); stopAuto(); render(); return; }
+    gen.push(tok); picked=null; render();
+  }
+  function sample(){ const items=compute().filter(i=>i.keep); let r=Math.random(), acc=0; for(const it of items){acc+=it.q; if(r<=acc) return it.tok;} return items[items.length-1].tok; }
+  function greedy(){ return compute()[0].tok; }
+  function stopAuto(){ if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#ntp-auto').textContent='自动生成到结束';} }
+  $('#ntp-bars').addEventListener('click',e=>{const b=e.target.closest('.bar-row'); if(b&&!b.disabled) push(b.dataset.tok);});
+  $('#ntp-sample').addEventListener('click',()=>push(sample()));
+  $('#ntp-greedy').addEventListener('click',()=>push(greedy()));
+  $('#ntp-auto').addEventListener('click',()=>{
+    if(autoTimer){stopAuto();return;}
+    $('#ntp-auto').textContent='暂停';
+    autoTimer=setInterval(()=>{ if(done){stopAuto();return;} push(sample()); }, reduced?80:550);
+  });
+  $('#ntp-reset').addEventListener('click',()=>{stopAuto();gen=[];done=false;render();});
+  T.addEventListener('input',render); P.addEventListener('input',render);
+  render();
+})();
+
+/* ---------- 04 架构 ---------- */
+(function(){
+  const TK=["我","爱","写","代码"];
+  function mat(rows,cols,seed,labels,long){
+    const r=mulberry32(seed); let h=`<div class="mat" style="grid-template-columns:auto repeat(${cols},14px)${long?' auto':''}">`;
+    for(let i=0;i<rows;i++){
+      h+=`<i class="lab">${labels?esc(labels[i]):''}</i>`;
+      for(let j=0;j<cols;j++){const v=r()*2-1; const c=v>=0?`rgba(var(--accent-rgb),${(0.15+Math.abs(v)*0.8).toFixed(2)})`:`rgba(var(--hot-rgb),${(0.15+Math.abs(v)*0.8).toFixed(2)})`; h+=`<i style="background:${c}"></i>`;}
+      if(long) h+=`<i class="lab">… ${long}</i>`;
+    }
+    return h+'</div>';
+  }
+  const S=[
+    {nm:"输入文本",sh:"字符串",t:"输入文本",shape:'"我爱写代码"',p:"一个普通的字符串。模型并不直接认识字符，第一步要把它变成数字。",mv:()=>`<div style="font-size:1.4rem">“我爱写代码”</div>`,go:"#tokenize"},
+    {nm:"Tokenizer 分词",sh:"[4]",t:"Tokenizer 分词",shape:"[4]  4 个整数",p:"按词表把文本切成 token，并换成整数 ID。“代码”是常见词，占一个 token，所以一共 4 个。",mv:()=>`<div class="row">${TK.map((t,i)=>`<span class="tok" style="background:${TOKC[i]}">${t}<span class="id">${toyId(t)}</span></span>`).join('')}</div>`,go:"#tokenize"},
+    {nm:"Embedding 查表",sh:"[4, 4096]",t:"Embedding 查表",shape:"[4] → [4, 4096]",p:"用每个 ID 去一张 128256 × 4096 的表里取对应的那一行。每个 token 变成 4096 个浮点数。",mv:()=>mat(4,16,11,TK,"4096"),go:"#embed"},
+    {nm:"位置编码 RoPE",sh:"在注意力中旋转 Q、K",t:"位置编码 RoPE",shape:"不新增张量",p:"注意力本身不看顺序。Llama 系列用 RoPE：在每一层的注意力里，按位置把 Q、K 向量旋转一个角度，位置信息就藏进了角度里。",mv:()=>`<div class="row">${TK.map((t,i)=>`<span class="tok" style="background:${TOKC[i]}">${t}<span class="id">pos ${i}</span></span>`).join('')}</div>`,go:"#pos"},
+    {nm:"Transformer Block × 32",sh:"[4, 4096] → [4, 4096]",block:true,subs:["RMSNorm","自注意力","+残差","RMSNorm","FFN","+残差"],t:"Transformer Block × 32",shape:"[4, 4096] → [4, 4096]，重复 32 次",p:"同一种结构叠 32 层（每层参数不同）。每层先做自注意力，让 token 之间交换信息；再做 FFN，让每个 token 单独加工。输入输出形状完全一样，所以能一直叠下去。",mv:()=>mat(4,16,29,TK,"4096"),go:"#attn"},
+    {nm:"Final RMSNorm",sh:"[4, 4096]",t:"Final RMSNorm",shape:"[4, 4096]",p:"最后再做一次归一化，把数值尺度拉回稳定范围，交给输出层。",mv:()=>mat(4,16,47,TK,"4096"),go:"#block"},
+    {nm:"LM Head",sh:"[4, 128256]",t:"LM Head 输出层",shape:"[4, 4096] × [4096, 128256] → [4, 128256]",p:"一次矩阵乘法，给词表里每个 token 打一个分数（logits）。每个位置都会得到一行分数。",mv:()=>mat(4,22,61,TK,"128256"),go:"#lmhead"},
+    {nm:"Softmax + 采样",sh:"取最后一行 → 1 个 token",t:"Softmax + 采样",shape:"[128256] → 下一个 token",p:"只取最后一个位置（“代码”）那一行分数，softmax 成概率，按采样策略选出下一个 token，比如“，”。把它拼回输入末尾，再来一轮。",mv:()=>`<div class="row"><span class="tok" style="background:var(--hot-soft)">，<span class="id">41%</span></span><span class="tok" style="background:var(--surface-2)">。<span class="id">23%</span></span><span class="tok" style="background:var(--surface-2)">！<span class="id">12%</span></span><span class="muted small">…</span></div>`,go:"#ntp"}
+  ];
+  const stack=$('#arch-stack'); let cur=0, timer=null;
+  stack.innerHTML=S.map((s,i)=>`${i?'<div class="down" aria-hidden="true">▼</div>':''}<button class="stage${s.block?' block':''}" data-i="${i}"><div class="nm">${s.nm}</div><div class="sh">${s.sh}</div>${s.subs?`<div class="subs">${s.subs.map(x=>`<i>${x}</i>`).join('')}</div>`:''}</button>`).join('');
+  function sel(i){
+    cur=i; stack.querySelectorAll('.stage').forEach((b,j)=>b.classList.toggle('on',j===i));
+    const s=S[i];
+    $('#arch-info').innerHTML=`<div class="small muted" style="font-family:var(--font-mono)">第 ${i+1} / ${S.length} 步</div><h4>${s.t}</h4><div class="shape">${esc(s.shape)}</div><div class="mv">${s.mv()}</div><p>${s.p}</p><a href="${s.go}" class="small">看详细讲解 →</a>`;
+  }
+  stack.addEventListener('click',e=>{const b=e.target.closest('.stage'); if(b){stop(); sel(+b.dataset.i);}});
+  function stop(){ if(timer){clearInterval(timer);timer=null;$('#arch-play').textContent='播放前向传播';} }
+  $('#arch-play').addEventListener('click',()=>{
+    if(timer){stop();return;}
+    sel(0); $('#arch-play').textContent='暂停';
+    timer=setInterval(()=>{ if(cur>=S.length-1){stop();return;} sel(cur+1); }, reduced?600:1700);
+  });
+  sel(0);
+})();
+
+/* ---------- 05 Embedding ---------- */
+(function(){
+  const TK=["我","爱","写","代码"]; const ids=TK.map(toyId);
+  let selIdx=3;
+  const chips=$('#emb-chips');
+  chips.innerHTML=TK.map((t,i)=>`<button class="chipbtn" data-i="${i}" aria-pressed="${i===selIdx}">${t}<small>${ids[i]}</small></button>`).join('');
+  function rowCells(id){ const r=mulberry32(id*7+3); let h=''; for(let j=0;j<12;j++){ const v=r()*2-1; h+=`<td style="background:${v>=0?`rgba(var(--accent-rgb),${(0.12+Math.abs(v)*0.85).toFixed(2)})`:`rgba(var(--hot-rgb),${(0.12+Math.abs(v)*0.85).toFixed(2)})`}" title="${v.toFixed(3)}"></td>`; } return h; }
+  function render(){
+    const sorted=[...ids].sort((a,b)=>a-b);
+    const rows=[0,1,2,'…',...sorted.flatMap((id,k)=>k<sorted.length-1?[id,'…']:[id]),'…',128255];
+    $('#emb-table').innerHTML=rows.map(r=>r==='…'?'<tr class="dots"><td class="rid">⋮</td><td colspan="12"></td></tr>':`<tr class="${r===ids[selIdx]?'hl':''}"><td class="rid">${r}</td>${rowCells(r)}</tr>`).join('');
+    chips.querySelectorAll('.chipbtn').forEach((b,i)=>b.setAttribute('aria-pressed',i===selIdx));
+  }
+  chips.addEventListener('click',e=>{const b=e.target.closest('.chipbtn'); if(b){selIdx=+b.dataset.i; render();}});
+  render();
+  const P=[["猫",70,60],["狗",96,74],["老虎",56,90],["北京",300,48],["上海",330,72],["东京",350,40],["Python",80,220],["Java",58,246],["Go",112,252],["苹果",300,228],["香蕉",336,250],
+    ["男人",170,190],["女人",210,226],["国王",200,120],["王后",240,156]];
+  let s=`<rect x="0" y="0" width="420" height="300" rx="10" style="fill:var(--bg);stroke:var(--line)"/>`;
+  s+=`<defs><marker id="ea" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--hot)"/></marker></defs>`;
+  s+=`<line x1="176" y1="194" x2="204" y2="221" class="sv-arrow" marker-end="url(#ea)"/><line x1="206" y1="124" x2="234" y2="151" class="sv-arrow" marker-end="url(#ea)"/>`;
+  P.forEach(([n,x,y])=>{ s+=`<circle cx="${x}" cy="${y}" r="5" class="sv-dot"><title>${n}</title></circle><text x="${x+9}" y="${y+4}" class="sv-lab">${n}</text>`; });
+  s+=`<text x="40" y="28" class="sv-mut">动物</text><text x="300" y="22" class="sv-mut">城市</text><text x="40" y="282" class="sv-mut">编程语言</text><text x="300" y="282" class="sv-mut">水果</text>`;
+  $('#emb-map').innerHTML=s;
+})();
+
+/* ---------- 06 位置 ---------- */
+(function(){
+  const A=["狗","咬","人"], B=["人","咬","狗"]; let on=false;
+  function render(){
+    if(!on){
+      $('#pos-a').innerHTML=[...A].sort().map(t=>`<span>${t}</span>`).join('');
+      $('#pos-b').innerHTML=[...B].sort().map(t=>`<span>${t}</span>`).join('');
+      $('#pos-eq').textContent='='; $('#pos-eq').style.color='var(--bad)';
+    } else {
+      $('#pos-a').innerHTML=A.map((t,i)=>`<span>${t}<sub>${i}</sub></span>`).join('');
+      $('#pos-b').innerHTML=B.map((t,i)=>`<span>${t}<sub>${i}</sub></span>`).join('');
+      $('#pos-eq').textContent='≠'; $('#pos-eq').style.color='var(--good)';
+    }
+    $('#pos-toggle').setAttribute('aria-pressed',on);
+    $('#pos-toggle').textContent=on?'去掉位置编号':'加上位置编号';
+  }
+  $('#pos-toggle').addEventListener('click',()=>{on=!on;render();});
+  render();
+
+  const TH=[{t:0.9,n:"高频维度（像秒针）"},{t:0.25,n:"中频维度（像分针）"},{t:0.06,n:"低频维度（像时针）"}];
+  const M=$('#rope-m'), N=$('#rope-n');
+  function hand(cls,ang){ const x=60+44*Math.cos(ang-Math.PI/2), y=60+44*Math.sin(ang-Math.PI/2); return `<line x1="60" y1="60" x2="${x.toFixed(2)}" y2="${y.toFixed(2)}" class="${cls}"/>`; }
+  function draw(){
+    const m=+M.value, n=+N.value;
+    $('#rope-mv').textContent=m; $('#rope-nv').textContent=n;
+    $('#rope-dials').innerHTML=TH.map(d=>{
+      const aq=m*d.t, ak=n*d.t;
+      let diff=((aq-ak)*180/Math.PI)%360; if(diff<0) diff+=360;
+      return `<div class="dial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" class="d-ring"/>${hand('d-k',ak)}${hand('d-q',aq)}<circle cx="60" cy="60" r="4" style="fill:var(--ink)"/></svg>${d.n}<b>夹角 ${diff.toFixed(0)}°</b></div>`;
+    }).join('');
+    $('#rope-cap').innerHTML=`相对距离 m − n = <b>${m-n}</b>。只要这个差值不变，三根指针的夹角就都不变，模型从注意力里“感受到”的就是同一个距离。`;
+  }
+  M.addEventListener('input',draw); N.addEventListener('input',draw);
+  $('#rope-shift').addEventListener('click',()=>{
+    const m=+M.value, n=+N.value;
+    if(Math.max(m,n)+5>40){ M.value=Math.max(0,m-n>=0?m-n:0); N.value=Math.max(0,n-m>=0?n-m:0); }
+    else { M.value=m+5; N.value=n+5; }
+    draw();
+  });
+  draw();
+})();
+
+/* ---------- 07 注意力 ---------- */
+(function(){
+  const TK=["小猫","没有","吃","鱼","，","因为","它","太","饱","了"];
+  const n=TK.length;
+  function semantic(i){
+    const s=new Array(i+1).fill(0.3);
+    s[i]=1.4; if(i>0) s[i-1]=1.0;
+    const sp={2:{0:2.0},3:{2:2.5,0:1.0},5:{2:1.2},6:{0:4.2,3:1.6,2:0.8,6:1.0},7:{6:1.6},8:{0:1.6,2:2.4,6:2.2,7:1.8,3:1.0},9:{8:2.2,7:1.0}};
+    if(sp[i]) for(const j in sp[i]) s[j]=sp[i][j];
+    return s;
+  }
+  const HEADS=[
+    {name:"头 A：指代 / 语义",f:semantic,cap:"这个头学会了追踪指代：“它”的大部分注意力落在“小猫”上，而不是离它更近的“鱼”。"},
+    {name:"头 B：看前一个词",f:i=>{const s=new Array(i+1).fill(0); if(i>0) s[i-1]=4; s[i]=1; return s;},cap:"这个头几乎只看紧挨着的前一个 token，帮助模型掌握局部搭配，比如“吃”后面接“鱼”。"},
+    {name:"头 C：锚定句首",f:i=>{const s=new Array(i+1).fill(0.2); s[0]=3.5; s[i]=1; return s;},cap:"这个头把大量注意力放在第一个 token 上，常被称为 attention sink，相当于“没什么要找的时候就停在这里”。"}
+  ];
+  let head=0, q=6;
+  const W=()=>{const rows=[]; for(let i=0;i<n;i++){ rows.push(softmax(HEADS[head].f(i))); } return rows;};
+  $('#att-heads').innerHTML=HEADS.map((h,i)=>`<button class="btn" data-h="${i}" aria-pressed="${i===head}">${h.name}</button>`).join('');
+  $('#att-heads').addEventListener('click',e=>{const b=e.target.closest('[data-h]'); if(b){head=+b.dataset.h; render();}});
+  function render(){
+    const w=W(); const row=w[q];
+    $('#att-heads').querySelectorAll('[data-h]').forEach((b,i)=>b.setAttribute('aria-pressed',i===head));
+    $('#att-sent').innerHTML=TK.map((t,j)=>{
+      if(j>q) return `<button class="att-tok fut" data-q="${j}">${t}<small>看不到</small></button>`;
+      const a=row[j];
+      return `<button class="att-tok${j===q?' q':''}" data-q="${j}" style="background:rgba(var(--accent-rgb),${(a*0.9).toFixed(3)})">${t}<small>${(a*100).toFixed(0)}%</small></button>`;
+    }).join('');
+    let h=`<div class="h"></div>`+TK.map(t=>`<div class="h">${t}</div>`).join('');
+    for(let i=0;i<n;i++){
+      h+=`<button class="rh${i===q?' q':''}" data-q="${i}">${TK[i]} →</button>`;
+      for(let j=0;j<n;j++){
+        if(j>i) h+=`<div class="cell mask${i===q?' selrow':''}" title="被因果掩码屏蔽"></div>`;
+        else { const a=w[i][j]; h+=`<div class="cell${i===q?' selrow':''}" style="background:rgba(var(--accent-rgb),${(0.06+a*0.9).toFixed(3)})">${a>=0.1?(a*100).toFixed(0):''}</div>`; }
+      }
+    }
+    const mat=$('#att-mat'); mat.style.gridTemplateColumns=`auto repeat(${n},38px)`; mat.innerHTML=h;
+    const best=row.map((v,j)=>[v,j]).sort((a,b)=>b[0]-a[0])[0];
+    $('#att-cap').innerHTML=`当前 query：<b>${TK[q]}</b>，注意力最多给了 <b>${TK[best[1]]}</b>（${(best[0]*100).toFixed(0)}%）。${q===6?HEADS[head].cap:'矩阵每一行是一个 query 的权重，行内加起来等于 100%；右上角的斜纹格子是“未来”，被因果掩码屏蔽。'}`;
+  }
+  document.getElementById('att-demo').addEventListener('click',e=>{const b=e.target.closest('[data-q]'); if(b){q=+b.dataset.q; render();}});
+  render();
+})();
+
+/* ---------- 08 FFN ---------- */
+(function(){
+  const TOK=[{t:"巴黎",d:"和“首都”“法国”相关的神经元被激活，这类事实知识就存放在 FFN 的权重里。"},{t:"代码",d:"与编程、技术语境相关的一组神经元亮起。"},{t:"bug",d:"既有“程序错误”也有“虫子”含义的神经元被激活，上下文会决定后续保留哪个意思。"},{t:"快乐",d:"与情绪、正面评价相关的神经元亮起。"}];
+  let k=0;
+  const IN=6, HID=16, OUT=6;
+  const xs=[40,180,320];
+  const yIn=i=>40+i*(180/(IN-1)), yH=i=>14+i*(232/(HID-1)), yOut=i=>40+i*(180/(OUT-1));
+  function draw(){
+    const r=mulberry32(fnv(TOK[k].t)); const act=[];
+    for(let i=0;i<HID;i++) act.push(r()<0.3);
+    let s='';
+    for(let i=0;i<IN;i++) for(let j=0;j<HID;j++) s+=`<line x1="${xs[0]}" y1="${yIn(i)}" x2="${xs[1]}" y2="${yH(j)}" class="${act[j]?'e-on':'e-line'}"/>`;
+    for(let j=0;j<HID;j++) for(let o=0;o<OUT;o++) s+=`<line x1="${xs[1]}" y1="${yH(j)}" x2="${xs[2]}" y2="${yOut(o)}" class="${act[j]?'e-on':'e-line'}"/>`;
+    for(let i=0;i<IN;i++) s+=`<circle cx="${xs[0]}" cy="${yIn(i)}" r="7" class="n-io"/>`;
+    for(let j=0;j<HID;j++) s+=`<circle cx="${xs[1]}" cy="${yH(j)}" r="6" class="${act[j]?'n-on':'n-off'}"/>`;
+    for(let o=0;o<OUT;o++) s+=`<circle cx="${xs[2]}" cy="${yOut(o)}" r="7" class="n-io"/>`;
+    s+=`<text x="${xs[0]}" y="252" text-anchor="middle" class="sv-mut">输入 4096</text><text x="${xs[1]}" y="258" text-anchor="middle" class="sv-mut"></text><text x="${xs[2]}" y="252" text-anchor="middle" class="sv-mut">输出 4096</text>`;
+    s+=`<text x="${xs[1]}" y="8" text-anchor="middle" class="sv-mut">中间层 14336（激活约 ${act.filter(Boolean).length}/${HID}）</text>`;
+    $('#ffn-svg').innerHTML=s; $('#ffn-tok').textContent=TOK[k].t; $('#ffn-desc').textContent=TOK[k].d;
+  }
+  $('#ffn-next').addEventListener('click',()=>{k=(k+1)%TOK.length;draw();});
+  draw();
+
+  const H=4096, F=14336, L=32, V=128256, KVD=1024;
+  const ffn=3*H*F*L, att=(2*H*H+2*H*KVD)*L, emb=V*H, head=V*H, norm=(2*L+1)*H;
+  const tot=ffn+att+emb+head+norm;
+  const parts=[["FFN",ffn,"var(--hot)"],["注意力",att,"var(--accent)"],["Embedding",emb,"var(--good)"],["LM Head",head,"var(--muted)"]];
+  $('#pbar').innerHTML=parts.map(p=>`<div style="width:${(p[1]/tot*100).toFixed(2)}%;background:${p[2]}" title="${p[0]}"></div>`).join('');
+  $('#plegend').innerHTML=parts.map(p=>`<span style="--c:${p[2]}">${p[0]} <b>${(p[1]/1e9).toFixed(2)}B</b> · ${(p[1]/tot*100).toFixed(1)}%</span>`).join('')+`<span style="--c:transparent">合计 <b>${(tot/1e9).toFixed(2)}B</b>（归一化层约 ${(norm/1e3).toFixed(0)}K，可忽略）</span>`;
+
+  const SEQ=["写","一个","Python","函数","计算","圆","的","面积"];
+  let idx=-1, load=new Array(8).fill(0), lastSel=[];
+  function routeOf(t){ const r=mulberry32(fnv(t)*13+5); const sc=Array.from({length:8},()=>r()*3); const p=softmax(sc); const top=p.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]).slice(0,2); const s=top[0][0]+top[1][0]; return top.map(([v,i])=>({i,w:v/s})); }
+  function renderMoe(){
+    $('#moe-seq').innerHTML=SEQ.map((t,i)=>`<span class="${i===idx?'cur':i<idx?'done':''}">${t}</span>`).join('');
+    const mx=Math.max(1,...load);
+    $('#moe-experts').innerHTML=load.map((l,i)=>{const s=lastSel.find(x=>x.i===i); return `<div class="expert${s?' on':''}"><b>专家 ${i+1}</b>${s?`权重 ${(s.w*100).toFixed(0)}%`:'&nbsp;'}<div class="load"><i style="width:${(l/mx*100).toFixed(0)}%"></i></div></div>`;}).join('');
+    $('#moe-info').textContent=idx<0?'蓝色细条是各专家累计接到的 token 数。':idx>=SEQ.length-1?'这句话路由完了。每个 token 只用到了 8 个专家里的 2 个。':`“${SEQ[idx]}” 只计算了 2 个专家，其余 6 个跳过。`;
+    $('#moe-next').disabled=idx>=SEQ.length-1;
+  }
+  $('#moe-next').addEventListener('click',()=>{ if(idx>=SEQ.length-1) return; idx++; lastSel=routeOf(SEQ[idx]); lastSel.forEach(s=>load[s.i]++); renderMoe(); });
+  $('#moe-reset').addEventListener('click',()=>{idx=-1;load=new Array(8).fill(0);lastSel=[];renderMoe();});
+  idx=0; lastSel=routeOf(SEQ[0]); lastSel.forEach(s=>load[s.i]++); renderMoe();
+})();
+
+/* ---------- 10 LM Head ---------- */
+(function(){
+  const N=480; const r=mulberry32(2026);
+  const logits=[]; for(let i=0;i<N;i++){ const g=(r()+r()+r()-1.5)*1.6; logits.push(g-1.5); }
+  const SP=[[37,"，",9.1],[120,"。",8.5],[205,"！",7.8],[311,"和",6.9],[402,"的",6.3]];
+  SP.forEach(([i,,v])=>logits[i]=v);
+  const probs=softmax(logits);
+  let mode=0, t=0, raf=null;
+  const cv=$('#lm-canvas');
+  function draw(){
+    const dpr=window.devicePixelRatio||1; const w=cv.clientWidth||600, h=170;
+    cv.width=w*dpr; cv.height=h*dpr; const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0);
+    c.clearRect(0,0,w,h);
+    const top=26, base=h-18, bw=w/N;
+    const mn=Math.min(...logits), mxl=Math.max(...logits), mxp=Math.max(...probs);
+    const acc=cssv('--accent')||'#2a55cf', hot=cssv('--hot')||'#cf5f22', mut=cssv('--muted')||'#888', ink=cssv('--ink')||'#111', line=cssv('--line')||'#ddd';
+    c.strokeStyle=line; c.beginPath(); c.moveTo(0,base+.5); c.lineTo(w,base+.5); c.stroke();
+    const spSet=new Set(SP.map(s=>s[0]));
+    for(let i=0;i<N;i++){
+      const a=(logits[i]-mn)/(mxl-mn), b=probs[i]/mxp; const v=a*(1-t)+b*t;
+      const hh=Math.max(1,v*(base-top));
+      c.fillStyle=spSet.has(i)?hot:acc; c.globalAlpha=spSet.has(i)?1:0.55;
+      c.fillRect(i*bw,base-hh,Math.max(1,bw-0.6),hh);
+    }
+    c.globalAlpha=1; c.fillStyle=ink; c.font='13px "Noto Sans SC", sans-serif'; c.textAlign='center';
+    SP.forEach(([i,tk])=>{ const a=(logits[i]-mn)/(mxl-mn), b=probs[i]/mxp; const v=a*(1-t)+b*t; const y=base-v*(base-top)-6; c.fillText(tk,i*bw+bw/2,Math.max(14,y)); });
+    c.fillStyle=mut; c.font='11px "JetBrains Mono", monospace'; c.textAlign='left';
+    c.fillText('token 0',2,h-4); c.textAlign='right'; c.fillText('token 128255',w-2,h-4);
+  }
+  function anim(to){
+    if(raf) cancelAnimationFrame(raf);
+    if(reduced){t=to;draw();return;}
+    const from=t, st=performance.now();
+    const f=now=>{ const k=Math.min(1,(now-st)/600); t=from+(to-from)*(1-Math.pow(1-k,3)); draw(); if(k<1) raf=requestAnimationFrame(f); };
+    raf=requestAnimationFrame(f);
+  }
+  function setMode(m){ mode=m; $('#lm-logit').setAttribute('aria-pressed',m===0); $('#lm-prob').setAttribute('aria-pressed',m===1); anim(m); }
+  $('#lm-logit').addEventListener('click',()=>setMode(0));
+  $('#lm-prob').addEventListener('click',()=>setMode(1));
+  $('#lm-top').innerHTML=`<span class="h">token</span><span class="h">logit</span><span class="h">概率</span>`+SP.map(([i,tk])=>`<span>${tk}</span><span class="m">${logits[i].toFixed(1)}</span><span class="m">${(probs[i]*100).toFixed(1)}%</span>`).join('');
+  window.addEventListener('resize',draw); onTheme(draw);
+  draw();
+})();
+
+/* ---------- 11 KV Cache ---------- */
+(function(){
+  const PR=["我","爱","写","代码"], GEN=["，","尤其","是","Go","语言","。"];
+  let st;
+  function reset(){ st={phase:0,g:0,no:0,yes:0,flash:[],cap:"还没开始。第一步是 Prefill：把整段 prompt 一次性并行算完。"}; render(); }
+  function step(){
+    if(st.phase===0){ st.phase=1; st.no+=PR.length; st.yes+=PR.length; st.flash=[0,1,2,3]; st.cap=`<b>Prefill</b>：4 个 prompt token 并行计算，K、V 写入缓存，同时得到第一个输出 token。`; }
+    else if(st.g<GEN.length){
+      const len=PR.length+st.g+1; st.g++;
+      st.no+=len; st.yes+=1; st.flash=[len-1];
+      st.cap=`<b>Decode 第 ${st.g} 步</b>：只计算新 token “${GEN[st.g-1]}” 的 Q、K、V，从缓存读取前 ${len-1} 个 token 的 K、V。不用缓存的话，这一步要重算全部 ${len} 个 token。`;
+    }
+    render();
+  }
+  function render(){
+    const toks=[...PR.map(t=>({t,g:false})),...GEN.map(t=>({t,g:true}))];
+    const filled=st.phase===0?0:PR.length+st.g;
+    $('#kv-toks').innerHTML=toks.map((x,i)=>i<filled?`<span class="kv-cell${x.g?' gen':''}${st.flash.includes(i)?' flash':''}">${x.t}</span>`:(i<PR.length?`<span class="kv-cell">${x.t}</span>`:`<span class="kv-cell empty">?</span>`)).join('');
+    const kv=p=>toks.map((x,i)=>i<filled?`<span class="kv-cell k${st.flash.includes(i)?' flash':''}">${p}${i}</span>`:`<span class="kv-cell empty">·</span>`).join('');
+    $('#kv-k').innerHTML=kv('k'); $('#kv-v').innerHTML=kv('v');
+    $('#kv-cap').innerHTML=st.g>=GEN.length&&st.phase?st.cap+' 生成结束。':st.cap;
+    $('#kv-no').textContent=st.no; $('#kv-yes').textContent=st.yes;
+    $('#kv-step').disabled=st.phase===1&&st.g>=GEN.length;
+  }
+  $('#kv-step').addEventListener('click',step); $('#kv-reset').addEventListener('click',reset);
+  reset();
+
+  const LENS=[1024,2048,4096,8192,16384,32768,65536,131072];
+  const lab=v=>v>=1024?(v/1024)+'K':v;
+  function calc(){
+    const L=LENS[+$('#kc-len').value], B=+$('#kc-bs').value;
+    $('#kc-lenv').textContent=lab(L); $('#kc-bsv').textContent=B;
+    const per=2*32*8*128*2; const total=per*L*B;
+    const gb=total/1024/1024/1024;
+    $('#kc-out').innerHTML=`每个 token：2（K 和 V）× 32 层 × 8 个 KV 头 × 128 维 × 2 字节 = <b>${per/1024} KB</b><br>× ${L.toLocaleString()} 个 token × ${B} 个并发请求 = <b>${gb>=1?gb.toFixed(1)+' GB':(gb*1024).toFixed(0)+' MB'}</b><br><span class="muted">对比：模型权重本身约 16 GB（80 亿参数 × 2 字节）。如果不用 GQA（32 个 KV 头），缓存还要再大 4 倍。</span>`;
+  }
+  $('#kc-len').addEventListener('input',calc); $('#kc-bs').addEventListener('input',calc);
+  calc();
+})();
+
+/* ---------- 13 预训练 ---------- */
+(function(){
+  const TK=["后端","工程师","每天","写","代码","和","修","bug"];
+  const P0=[0.35,0.08,0.30,0.72,0.15,0.40,0.65];
+  let p, sel, hist, rnd;
+  function reset(){ p=[...P0]; sel=2; hist=[avg()]; rnd=mulberry32(7); render(); }
+  function avg(){ return p.reduce((a,v)=>a-Math.log(v),0)/p.length; }
+  function render(){
+    let h=`<div class="rl">输入</div>`+TK.map((t,i)=>i<7?`<button class="c in${i<=sel?' ctxon':''}${i===sel?' sel':''}" data-i="${i}">${t}</button>`:`<div class="c blank">${t}</div>`).join('');
+    h+=`<div class="rl">目标</div>`+TK.map((t,i)=>i<7?`<button class="c tg${i===sel?' sel':''}" data-i="${i}">${TK[i+1]}</button>`:`<div class="c blank">无</div>`).join('');
+    h+=`<div class="rl">p(正确)</div>`+TK.map((t,i)=>i<7?`<div class="pb"><i style="height:${(p[i]*100).toFixed(0)}%"></i></div>`:'<div></div>').join('');
+    h+=`<div class="rl">loss</div>`+TK.map((t,i)=>i<7?`<div class="lv">${(-Math.log(p[i])).toFixed(2)}</div>`:'<div></div>').join('');
+    $('#pt-grid').innerHTML=h;
+    $('#pt-cap').innerHTML=`第 ${sel+1} 题：看到「${TK.slice(0,sel+1).join(' ')}」，预测下一个应该是 <b>${TK[sel+1]}</b>。模型现在给它的概率是 ${(p[sel]*100).toFixed(0)}%，loss = −ln(${p[sel].toFixed(2)}) = ${(-Math.log(p[sel])).toFixed(2)}。`;
+    $('#pt-loss').textContent=avg().toFixed(3);
+    chart();
+  }
+  function chart(){
+    const W=600,H=140,l=40,r=12,t=12,b=26; const mx=Math.max(2.5,hist[0]);
+    const X=i=>l+(W-l-r)*(hist.length<2?0:i/Math.max(10,hist.length-1)), Y=v=>t+(H-t-b)*(1-v/mx);
+    let s=`<line x1="${l}" y1="${H-b}" x2="${W-r}" y2="${H-b}" class="sv-axis"/>`;
+    [0,1,2].forEach(v=>{ s+=`<line x1="${l}" y1="${Y(v)}" x2="${W-r}" y2="${Y(v)}" class="sv-axis" style="opacity:.6"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end" class="sv-mut">${v}</text>`; });
+    const pts=hist.map((v,i)=>`${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+    s+=`<polyline points="${pts}" style="fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round"/>`;
+    const li=hist.length-1; s+=`<circle cx="${X(li)}" cy="${Y(hist[li])}" r="4.5" style="fill:var(--accent)"/>`;
+    s+=`<text x="${l}" y="${H-6}" class="sv-mut">训练步数 →</text><text x="${W-r}" y="${H-6}" text-anchor="end" class="sv-mut">平均 loss 第 ${li} 步：${hist[li].toFixed(3)}</text>`;
+    $('#pt-chart').innerHTML=s;
+  }
+  $('#pt-grid').addEventListener('click',e=>{const b=e.target.closest('[data-i]'); if(b){sel=+b.dataset.i; render();}});
+  $('#pt-step').addEventListener('click',()=>{ p=p.map(v=>Math.min(0.995,v+(1-v)*(0.12+rnd()*0.18))); hist.push(avg()); render(); });
+  $('#pt-reset').addEventListener('click',reset);
+  reset();
+})();
+
+/* ---------- 14 SFT ---------- */
+(function(){
+  const parts=[
+    ["sp","<|im_start|>"],["nl","system\n你是一个乐于助人的助手。"],["sp","<|im_end|>\n<|im_start|>"],["nl","user\n法国的首都是哪里？"],["sp","<|im_end|>\n<|im_start|>"],["nl","assistant\n"],["tr","法国的首都是巴黎。"],["tr sp","<|im_end|>"]
+  ];
+  $('#sft-chat').innerHTML=parts.map(([c,t])=>`<span class="${c.split(' ').map(x=>x==='nl'?'nl':x).join(' ')}${c==='sp'?' nl':''}">${esc(t)}</span>`).join('');
+  const btn=$('#sft-mask');
+  btn.addEventListener('click',()=>{ const on=btn.getAttribute('aria-pressed')!=='true'; btn.setAttribute('aria-pressed',on); $('#sft-chat').classList.toggle('masked',on); });
+})();
+
+/* ---------- 15 工具调用 ---------- */
+(function(){
+  const STEPS=[
+    {from:0,to:1,cls:"",t:"用户 → 你的服务",b:"上海明天要带伞吗？"},
+    {from:1,to:2,cls:"svc",t:"你的服务 → 大模型",b:"发送 messages + 工具定义：\n<code>get_weather(city, date)\n“查询某城市某天的天气”</code>"},
+    {from:2,to:1,cls:"model",t:"大模型 → 你的服务",b:"模型生成了一段特殊格式的文本，然后停下：\n<code>&lt;tool_call&gt;{\"name\":\"get_weather\",\n\"arguments\":{\"city\":\"上海\",\n\"date\":\"2026-11-16\"}}&lt;/tool_call&gt;</code>"},
+    {from:1,to:1,cls:"svc",t:"你的服务（本地执行）",b:"解析 JSON，校验参数，调用真实的天气接口：\n<code>weather_api.get(\"上海\", \"2026-11-16\")\n→ {\"rain_prob\":0.8,\"temp\":\"12~16°C\"}</code>"},
+    {from:1,to:2,cls:"svc",t:"你的服务 → 大模型",b:"把结果作为 role=tool 的消息追加到上下文，再请求一次模型。"},
+    {from:2,to:1,cls:"model",t:"大模型 → 你的服务",b:"明天上海降雨概率约 80%，气温 12~16°C，建议带伞。"},
+    {from:1,to:0,cls:"",t:"你的服务 → 用户",b:"把最终回答展示给用户。"}
+  ];
+  const CTX=[
+    {at:1,g:false,t:'<|im_start|>system\n# 可用工具\n{"name":"get_weather","description":"查询某城市某天的天气",\n "parameters":{"city":"string","date":"string"}}<|im_end|>\n<|im_start|>user\n上海明天要带伞吗？<|im_end|>\n<|im_start|>assistant\n'},
+    {at:2,g:true,t:'<tool_call>{"name":"get_weather","arguments":{"city":"上海","date":"2026-11-16"}}</tool_call><|im_end|>'},
+    {at:4,g:false,t:'\n<|im_start|>tool\n{"rain_prob":0.8,"temp":"12~16°C"}<|im_end|>\n<|im_start|>assistant\n'},
+    {at:5,g:true,t:'明天上海降雨概率约 80%，气温 12~16°C，建议带伞。<|im_end|>'}
+  ];
+  const seq=$('#tc-seq'); let k=0;
+  function render(){
+    seq.querySelectorAll('.msg').forEach(m=>m.remove());
+    for(let i=0;i<k;i++){
+      const s=STEPS[i]; const a=Math.min(s.from,s.to), b=Math.max(s.from,s.to);
+      const d=document.createElement('div'); d.className='msg '+s.cls;
+      d.style.gridColumn=`${a+1} / ${b+2}`;
+      const arrow=s.from===s.to?'⟳':(s.to>s.from?'→':'←');
+      d.innerHTML=`<span class="dir">${i+1}. ${s.t} ${arrow}</span>${s.b.replace(/\n/g,'<br>')}`;
+      if(s.from===s.to) d.style.gridColumn=`${a+1} / ${a+2}`;
+      seq.appendChild(d);
+    }
+    const ctx=CTX.filter(c=>c.at<k);
+    $('#tc-ctx').innerHTML=ctx.length?ctx.map(c=>`<span class="${c.g?'gen-part':''}${c.at===k-1?' newp':''}">${esc(c.t)}</span>`).join(''):'<span class="muted">还没有发送任何内容给模型。</span>';
+    $('#tc-info').textContent=k>=STEPS.length?'完成。整个过程模型被请求了 2 次。':`第 ${k} / ${STEPS.length} 步`;
+    $('#tc-next').disabled=k>=STEPS.length;
+  }
+  $('#tc-next').addEventListener('click',()=>{ if(k<STEPS.length){k++;render();} });
+  $('#tc-reset').addEventListener('click',()=>{k=0;render();});
+  k=3; render();
+})();
+
+/* ---------- 16 Agent 轨迹 ---------- */
+(function(){
+  const W={user:"用户",think:"思考",call:"工具调用",obs:"工具返回",answer:"回答"};
+  const S=[
+    ["user","仓库里的 test_parse_date 挂了，帮我修一下。"],
+    ["think","先跑一下这个测试，看具体报什么错。"],
+    ["call",'run_shell({"cmd": "pytest tests/test_date.py -q"})'],
+    ["obs","FAILED test_parse_date\nAssertionError: '2026-11-15T08:00:00+08:00' != '2026-11-15T00:00:00+00:00'"],
+    ["think","结果差了 8 小时，而且时区变成了 +08:00，像是时区处理有问题。看一下实现。"],
+    ["call",'read_file({"path": "app/utils/date.py"})'],
+    ["obs","from datetime import datetime, timezone\n\ndef parse_date(s):\n    return datetime.fromisoformat(s).astimezone()"],
+    ["think","astimezone() 不传参数会转成服务器本地时区（这台机器是 UTC+8），应该显式转成 UTC。"],
+    ["call",'edit_file({"path": "app/utils/date.py",\n  "old": ".astimezone()", "new": ".astimezone(timezone.utc)"})'],
+    ["obs","已修改 1 处"],
+    ["call",'run_shell({"cmd": "pytest -q"})'],
+    ["obs","42 passed in 1.31s"],
+    ["answer","修好了。parse_date 之前把时间转成了服务器本地时区，现在统一转为 UTC，全部 42 个测试通过。"]
+  ];
+  const M=new Set(["think","call","answer"]);
+  let shown=5, timer=null;
+  function render(){
+    $('#ag-traj').innerHTML=S.slice(0,shown).map(([r,t])=>`<div class="tstep ${r}${M.has(r)?' m':''}"><div class="who">${W[r]}</div><div class="body">${esc(t)}</div></div>`).join('');
+  }
+  function stop(){ if(timer){clearInterval(timer);timer=null;$('#ag-play').textContent='播放轨迹';} }
+  $('#ag-play').addEventListener('click',()=>{
+    if(timer){stop();return;}
+    shown=0; render(); $('#ag-play').textContent='暂停';
+    timer=setInterval(()=>{ if(shown>=S.length){stop();return;} shown++; render(); }, reduced?100:900);
+  });
+  $('#ag-all').addEventListener('click',()=>{stop();shown=S.length;render();});
+  $('#ag-mask').addEventListener('click',e=>{ const on=e.currentTarget.getAttribute('aria-pressed')!=='true'; e.currentTarget.setAttribute('aria-pressed',on); $('#ag-traj').classList.toggle('masked',on); });
+  render();
+})();
+
+/* ---------- 17 RL / GRPO ---------- */
+(function(){
+  const OK=["17×24 = 17×20 + 17×4 = 340 + 68 = 408","17×24 = 17×25 − 17 = 425 − 17 = 408","24×17 = 24×10 + 24×7 = 240 + 168 = 408","17×24 = (20−3)×24 = 480 − 72 = 408"];
+  const BAD=["17×24 = 17×20 + 17×4 = 340 + 78 = 418","17×24 = 10×24 + 7×24 = 240 + 158 = 398","17×24 = 17×25 − 24 = 425 − 24 = 401","17×24 ≈ 17×25，答案大约是 425"];
+  let pc, group, hist, updated, rnd;
+  function reset(){ pc=0.3; hist=[pc]; rnd=mulberry32(42); sample(); }
+  function sample(){
+    group=[]; for(let i=0;i<6;i++){ const ok=rnd()<pc; const pool=ok?OK:BAD; group.push({ok,txt:pool[Math.floor(rnd()*pool.length)],r:ok?1:0}); }
+    const mean=group.reduce((a,g)=>a+g.r,0)/6; const sd=Math.sqrt(group.reduce((a,g)=>a+(g.r-mean)**2,0)/6);
+    group.forEach(g=>g.a=sd>0?(g.r-mean)/sd:0);
+    group.mean=mean; group.sd=sd; updated=false; render();
+  }
+  function update(){
+    if(updated) return;
+    if(group.sd>0){ pc=Math.min(0.97,pc+(1-pc)*0.28); }
+    hist.push(pc); updated=true; render();
+  }
+  function render(){
+    $('#rl-group').innerHTML=group.map((g,i)=>{
+      const w=Math.min(50,Math.abs(g.a)*22);
+      return `<div class="ans ${g.ok?'ok':'no'}"><div class="txt">${esc(g.txt)}</div><div class="meta"><span class="rw">奖励 ${g.r}</span><span>优势 ${g.a>=0?'+':''}${g.a.toFixed(2)}</span></div><div class="adv" title="优势"><i class="${g.a>=0?'pos':'neg'}" style="${g.a>=0?`left:50%;width:${w}%`:`left:${50-w}%;width:${w}%`}"></i></div></div>`;
+    }).join('');
+    const nOk=group.filter(g=>g.ok).length;
+    let cap=`这组 ${nOk}/6 答对，平均奖励 ${group.mean.toFixed(2)}。优势 = (奖励 − 组内平均) ÷ 标准差：绿色条的回答会被加强，红色条的会被削弱。`;
+    if(group.sd===0) cap=`这组 6 个回答奖励全是 ${group.mean}，优势全为 0，这一轮<b>学不到任何东西</b>。`;
+    if(updated) cap+=group.sd>0?` 已更新：模型答对的概率变为 <b>${(pc*100).toFixed(0)}%</b>。再采样一组试试。`:' 本轮未更新。';
+    $('#rl-cap').innerHTML=cap;
+    $('#rl-update').disabled=updated;
+    chart();
+  }
+  function chart(){
+    const W=600,H=150,l=44,r=12,t=14,b=28; const n=Math.max(8,hist.length-1);
+    const X=i=>l+(W-l-r)*(i/n), Y=v=>t+(H-t-b)*(1-v);
+    let s='';
+    [0,0.5,1].forEach(v=>{ s+=`<line x1="${l}" y1="${Y(v)}" x2="${W-r}" y2="${Y(v)}" class="sv-axis" style="opacity:${v===0?1:.6}"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end" class="sv-mut">${v*100}%</text>`; });
+    s+=`<polyline points="${hist.map((v,i)=>`${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" style="fill:none;stroke:var(--good);stroke-width:2.5;stroke-linejoin:round"/>`;
+    const li=hist.length-1; s+=`<circle cx="${X(li)}" cy="${Y(hist[li])}" r="4.5" style="fill:var(--good)"/>`;
+    s+=`<text x="${l}" y="${H-8}" class="sv-mut">更新轮数 →</text><text x="${W-r}" y="${H-8}" text-anchor="end" class="sv-mut">模型答对的概率：${(hist[li]*100).toFixed(0)}%</text>`;
+    $('#rl-chart').innerHTML=s;
+  }
+  $('#rl-sample').addEventListener('click',sample);
+  $('#rl-update').addEventListener('click',update);
+  $('#rl-reset').addEventListener('click',reset);
+  reset();
+})();
+
+})();
+</script>
+</body>
+</html>

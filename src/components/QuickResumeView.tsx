@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   Award,
+  BookOpen,
   Briefcase,
   Check,
   ChevronDown,
@@ -27,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { PROFILE, PROJECTS } from '../data/profile';
+import { BlogSection } from './BlogSection';
 import { playTabSwitch } from '../utils/sound';
 import { UniverseId } from './jjk/JujutsuUniversePage';
 
@@ -242,42 +244,46 @@ export const QuickResumeView: React.FC<QuickResumeViewProps> = ({
     >
       {/* ==================== 顶部清爽导航栏 ==================== */}
       <nav className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-[0_1px_8px_rgba(15,23,42,0.04)] print:hidden">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             {onBackToMain && (
               <button
                 type="button"
                 onClick={onBackToMain}
                 title="返回 JOJO 纸立绘主主页"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-white text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5 text-amber-300" />
-                <span>返回 JOJO 主页</span>
+                <ArrowLeft className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>返回主页</span>
               </button>
             )}
-            <div className="hidden sm:flex items-center gap-2 truncate">
-              <span className="font-bold text-sm text-slate-900">{PROFILE.name}</span>
-              <span className="text-xs text-slate-400">|</span>
-              <span className="text-xs text-slate-500 truncate">{PROFILE.role}</span>
+            <div className="hidden sm:flex items-center gap-2 min-w-0">
+              <span className="font-bold text-sm text-slate-900 whitespace-nowrap shrink-0">
+                {PROFILE.name}
+              </span>
+              <span className="hidden xl:inline text-xs text-slate-300">|</span>
+              <span className="hidden xl:inline text-xs text-slate-500 truncate">
+                {PROFILE.role}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {/* 便签墙（默认） ⇄ 极简精读 一键切换 */}
-            <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFE8DA] border border-[#D8CCB7] text-xs">
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFE8DA] border border-[#D8CCB7] text-xs shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   playTabSwitch();
                   setMode('pinboard');
                 }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold whitespace-nowrap transition-all cursor-pointer ${
                   mode === 'pinboard'
                     ? 'bg-[#FEF08A] text-stone-950 shadow-xs'
                     : 'text-stone-600 hover:text-stone-950'
                 }`}
               >
-                <Pin className="w-3.5 h-3.5" />
+                <Pin className="w-3.5 h-3.5 shrink-0" />
                 <span>便签墙</span>
               </button>
               <button
@@ -286,35 +292,49 @@ export const QuickResumeView: React.FC<QuickResumeViewProps> = ({
                   playTabSwitch();
                   setMode('editorial');
                 }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold whitespace-nowrap transition-all cursor-pointer ${
                   mode === 'editorial'
                     ? 'bg-white text-slate-950 shadow-xs'
                     : 'text-stone-600 hover:text-stone-950'
                 }`}
               >
-                <FileText className="w-3.5 h-3.5" />
+                <FileText className="w-3.5 h-3.5 shrink-0" />
                 <span>极简版</span>
               </button>
             </div>
+
+            {/* 博客栏快速直达 */}
+            <button
+              type="button"
+              onClick={() => {
+                playTabSwitch();
+                document.getElementById('resume-blog')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-amber-50 text-slate-700 hover:text-amber-800 border border-slate-200 text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>技术博客</span>
+            </button>
+
+            <div className="hidden md:block h-4 w-px bg-slate-200 mx-0.5" />
 
             {mode === 'pinboard' && (
               <>
                 <button
                   type="button"
                   onClick={() => setComposerOpen(true)}
-                  className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FEF08A] hover:bg-[#FDE047] text-stone-900 border border-amber-400/80 text-xs font-bold shadow-[0_2px_0_rgba(180,130,20,0.25)] transition-colors cursor-pointer"
+                  className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FEF08A] hover:bg-[#FDE047] text-stone-900 border border-amber-400/80 text-xs font-bold whitespace-nowrap shrink-0 shadow-[0_2px_0_rgba(180,130,20,0.25)] transition-colors cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>贴便签</span>
                 </button>
                 <button
                   type="button"
                   onClick={tidyBoard}
-                  title="将所有拖乱的便签一键整齐归位"
-                  className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-stone-50 text-stone-700 border border-[#D8CCB7] text-xs font-semibold cursor-pointer"
+                  title="整理桌面：将所有拖乱的便签一键整齐归位"
+                  className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white hover:bg-stone-100 text-stone-600 hover:text-stone-900 border border-[#D8CCB7] shrink-0 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>整理桌面</span>
                 </button>
               </>
             )}
@@ -322,19 +342,19 @@ export const QuickResumeView: React.FC<QuickResumeViewProps> = ({
             <button
               type="button"
               onClick={() => window.print()}
-              className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+              title="打印 A4 简历"
+              className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 shrink-0 transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>打印 A4</span>
             </button>
 
             <a
               href={PROFILE.resumePdfUrl}
               download="王卓航_Agent应用开发工程师_简历.pdf"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-extrabold transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors shadow-xs"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>下载 PDF 简历</span>
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>下载 PDF</span>
             </a>
           </div>
         </div>
@@ -699,6 +719,9 @@ export const QuickResumeView: React.FC<QuickResumeViewProps> = ({
             </div>
           </section>
 
+          {/* 4.5 原创技术博客与交互图解 */}
+          <BlogSection variant="clean" sectionId="resume-blog" />
+
           {/* 5. 底部轻巧彩蛋传送门 */}
           {onSwitchUniverse && (
             <footer className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -1058,6 +1081,9 @@ export const QuickResumeView: React.FC<QuickResumeViewProps> = ({
               </div>
             </motion.div>
           </section>
+
+          {/* 区域 3.5：原创技术博客手札（和纸胶带明信片风） */}
+          <BlogSection variant="pinboard" sectionId="resume-blog" />
 
           {/* 区域 4：访客自由留言便签墙 */}
           <section className="space-y-4 print:hidden">

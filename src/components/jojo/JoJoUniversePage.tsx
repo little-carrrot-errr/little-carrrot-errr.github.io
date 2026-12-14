@@ -38,6 +38,7 @@ import { VisitorStandCardModal } from './VisitorStandCardModal';
 import { JoJoFighterArenaModal } from './JoJoFighterArenaModal';
 import { AgentCloneChat } from '../AgentCloneChat';
 import { BgmButton } from '../BgmButton';
+import { BlogSection } from '../BlogSection';
 
 type JoJoPart = 'part5' | 'part3' | 'part4';
 
@@ -410,21 +411,38 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
                   }`}
                 >
                   {PROFILE.name}
-                  <span className="hidden sm:inline font-mono-tech text-xs font-bold opacity-70 ml-2">
+                  <span className="hidden xl:inline font-mono-tech text-xs font-bold opacity-70 ml-2">
                     · {PROFILE.role}
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* 博客栏快速直达 */}
+              <button
+                type="button"
+                onClick={() => {
+                  playTabSwitch();
+                  document.getElementById('blog')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 font-black text-xs whitespace-nowrap shrink-0 border-2 border-[#1A1310] shadow-[3px_3px_0_#1A1310] transition-colors cursor-pointer ${
+                  paperMode
+                    ? 'bg-[#FFFDF6] hover:bg-[#FFD23F] text-[#1A1310]'
+                    : 'bg-black/80 hover:bg-[#FFD23F] text-[#FFD23F] hover:text-[#1A1310]'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[#0FA3B1] shrink-0" />
+                <span>技术博客</span>
+              </button>
+
               {/* 最顶层一键下载 PDF 简历（不需滚动直接触达） */}
               <a
                 href={PROFILE.resumePdfUrl}
                 download="王卓航_Agent应用开发工程师_简历.pdf"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#E62958] hover:bg-[#FF3D6E] text-white font-black text-xs border-2 border-[#1A1310] shadow-[3px_3px_0_#1A1310] transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#E62958] hover:bg-[#FF3D6E] text-white font-black text-xs whitespace-nowrap shrink-0 border-2 border-[#1A1310] shadow-[3px_3px_0_#1A1310] transition-colors"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 shrink-0" />
                 <span>下载 PDF</span>
               </a>
 
@@ -432,11 +450,11 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
               <button
                 type="button"
                 onClick={onSwitchToMinimal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1A1310] hover:bg-[#2635A8] text-[#FFD23F] hover:text-white font-black text-xs border-2 border-[#1A1310] shadow-[3px_3px_0_#E62958] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1A1310] hover:bg-[#2635A8] text-[#FFD23F] hover:text-white font-black text-xs whitespace-nowrap shrink-0 border-2 border-[#1A1310] shadow-[3px_3px_0_#E62958] transition-colors cursor-pointer"
               >
-                <FileText className="w-3.5 h-3.5" />
+                <FileText className="w-3.5 h-3.5 shrink-0" />
                 <span>专业简历</span>
-                <span className="hidden lg:inline text-[10px] opacity-80">· 推荐HR</span>
+                <span className="hidden xl:inline text-[10px] opacity-80">· 推荐HR</span>
               </button>
 
               {/* 黄金之风经典 BGM 播放开关 */}
@@ -446,23 +464,23 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
               <button
                 type="button"
                 onClick={togglePaperStyle}
-                className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 font-black text-xs border-2 border-[#1A1310] shadow-[3px_3px_0_#1A1310] active:translate-y-0.5 transition-all cursor-pointer ${
+                className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 font-black text-xs whitespace-nowrap shrink-0 border-2 border-[#1A1310] shadow-[3px_3px_0_#1A1310] active:translate-y-0.5 transition-all cursor-pointer ${
                   paperMode
                     ? 'bg-[#FFD23F] text-[#1A1310]'
                     : 'bg-[#FAF5E8] text-[#1A1310]'
                 }`}
                 title="切换纸立绘漫画风 / 暗夜霓虹风"
               >
-                {paperMode ? <BookOpen className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                {paperMode ? <BookOpen className="w-3.5 h-3.5 shrink-0" /> : <Moon className="w-3.5 h-3.5 shrink-0" />}
                 <span>{paperMode ? '纸立绘' : '暗夜'}</span>
               </button>
 
               {/* 彩蛋次元穿越菜单（收纳其余三大动漫彩蛋，主线清晰不杂乱） */}
-              <div className="relative">
+              <div className="relative shrink-0">
                 <button
                   type="button"
                   onClick={() => setEggMenuOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#FAF5E8] hover:bg-[#FFD23F] text-[#1A1310] font-black text-xs border-2 border-[#1A1310] shadow-[3px_3px_0_#1A1310] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#FAF5E8] hover:bg-[#FFD23F] text-[#1A1310] font-black text-xs whitespace-nowrap border-2 border-[#1A1310] shadow-[3px_3px_0_#1A1310] transition-colors cursor-pointer"
                   title="探索另外三个动漫彩蛋维度"
                 >
                   <Compass className="w-3.5 h-3.5 text-[#E62958]" />
@@ -1098,6 +1116,9 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
               </AnimatePresence>
             </div>
           </section>
+
+          {/* ---------- 技术博客栏（封面 + 标题 + 简介缩写） ---------- */}
+          <BlogSection variant="jojo" paperMode={paperMode} />
 
           {/* ---------- 履历 + 教育 + 荣誉 ---------- */}
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
