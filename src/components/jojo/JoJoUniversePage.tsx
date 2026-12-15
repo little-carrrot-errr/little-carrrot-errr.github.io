@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Award,
@@ -26,18 +26,28 @@ import {
   playTabSwitch,
   playToBeContinued,
 } from '../../utils/sound';
-import { UniverseId } from '../jjk/JujutsuUniversePage';
+import type { UniverseId } from '../jjk/JujutsuUniversePage';
 import { StandStatRadar } from './StandStatRadar';
-import { PaperStandeeStage } from './PaperStandeeStage';
 import { ZaWarudoOverlay } from './ZaWarudoOverlay';
 import { OraRushOverlay } from './OraRushOverlay';
 import { WorldIntroCinematic } from '../WorldIntroCinematic';
 import { WorldPointerVfx } from '../vfx/WorldPointerVfx';
-import { VisitorStandCardModal } from './VisitorStandCardModal';
-import { JoJoCharacterGalleryModal } from './JoJoCharacterGalleryModal';
-import { AgentCloneChat } from '../AgentCloneChat';
 import { BgmButton } from '../BgmButton';
 import { BlogSection } from '../BlogSection';
+
+// 3D 立牌与交互弹窗全部按需分包，让首屏文字与博客栏零等待先出画面
+const PaperStandeeStage = lazy(() =>
+  import('./PaperStandeeStage').then((m) => ({ default: m.PaperStandeeStage }))
+);
+const VisitorStandCardModal = lazy(() =>
+  import('./VisitorStandCardModal').then((m) => ({ default: m.VisitorStandCardModal }))
+);
+const JoJoCharacterGalleryModal = lazy(() =>
+  import('./JoJoCharacterGalleryModal').then((m) => ({ default: m.JoJoCharacterGalleryModal }))
+);
+const AgentCloneChat = lazy(() =>
+  import('../AgentCloneChat').then((m) => ({ default: m.AgentCloneChat }))
+);
 
 type JoJoPart = 'part5' | 'part3' | 'part4';
 
@@ -230,21 +240,31 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
       {/* ==================== -1. JOJO 专属金星指针轨迹 + 点击荒木漫画拟声词贴纸 ==================== */}
       <WorldPointerVfx world="jojo" />
 
-      {/* ==================== 访客专属替身档案卡 PNG 生成器 ==================== */}
-      <VisitorStandCardModal
-        open={standCardOpen}
-        interactionCount={interactionCount}
-        onClose={() => setStandCardOpen(false)}
-      />
+      {/* ==================== 访客专属替身档案卡 PNG 生成器（按需加载） ==================== */}
+      {standCardOpen && (
+        <Suspense fallback={null}>
+          <VisitorStandCardModal
+            open={standCardOpen}
+            interactionCount={interactionCount}
+            onClose={() => setStandCardOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      {/* ==================== JOJO Part 1–7 全明星 18 人角色卡图鉴 ==================== */}
-      <JoJoCharacterGalleryModal
-        open={fighterOpen}
-        onClose={() => setFighterOpen(false)}
-      />
+      {/* ==================== JOJO Part 1–7 全明星 18 人角色卡图鉴（按需加载） ==================== */}
+      {fighterOpen && (
+        <Suspense fallback={null}>
+          <JoJoCharacterGalleryModal
+            open={fighterOpen}
+            onClose={() => setFighterOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      {/* ==================== 四次元人设 AI 简历分身（替身使者 RAG） ==================== */}
-      <AgentCloneChat world="jojo" />
+      {/* ==================== 四次元人设 AI 简历分身（按需加载） ==================== */}
+      <Suspense fallback={null}>
+        <AgentCloneChat world="jojo" />
+      </Suspense>
 
       {/* ==================== 0. JOJO 专属荒木线漫画分镜入场动画 ==================== */}
       {showIntro && (
@@ -352,7 +372,7 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
             <>
               <div
                 className="absolute inset-0 bg-cover bg-center scale-[1.03]"
-                style={{ backgroundImage: "url('/art/jojo-bg-golden.jpg')" }}
+                style={{ backgroundImage: "url('/art/jojo-bg-golden.webp')" }}
               />
               <div
                 className="absolute inset-0"
@@ -704,40 +724,55 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
                     按住鼠标 360° 旋转看正反面
                   </span>
                 </div>
-                <PaperStandeeStage
-                  paperMode={paperMode}
-                  accent={theme.accent}
-                  secondary={theme.secondary}
-                  onStyleChange={(spec) => {
-                    triggerFlashWord(spec.sfx);
-                    notify(`★ 已切换 3D 立体立牌为【${spec.tabLabel} · ${spec.standName}】！拖动立牌即可 360° 旋转观赏正反面！`);
-                  }}
-                  onTriggerUltimate={(spec) => {
-                    if (spec.id === 'dio') {
-                      setZaWarudo(true);
-                    } else if (spec.id === 'jotaro') {
-                      setOraTarget('白金之星 · 线上高并发延迟');
-                    } else if (spec.id === 'polnareff') {
-                      setOraTarget('银色战车卸甲高速剑舞 · P99 长尾延迟');
-                    } else if (spec.id === 'giorno') {
-                      cycleArakiPart();
-                      triggerFlashWord('REQUIEM!!');
-                      notify('★ 黄金体验镇魂曲【归零】发动！所有线上异常永远无法到达「发生」的真实！');
-                    } else if (spec.id === 'jolyne') {
-                      triggerFlashWord('STONE FREE!!');
-                      playJojoSlam();
-                      notify('★ 徐伦 · 石之自由【莫比乌斯丝线结界】展开！22 个无状态 MCP 工具丝线全网联通！');
-                    } else if (spec.id === 'jonathan') {
-                      triggerFlashWord('OVERDRIVE!!');
-                      playJojoSlam();
-                      notify('★ 大乔 · 山吹色波纹疾走（SUNLIGHT YELLOW OVERDRIVE）！核心架构稳如磐石！');
-                    } else {
-                      triggerFlashWord('NEXT LINE!!');
-                      playJojoSlam();
-                      notify('★ 二乔 · 你的下一句话是——『这份简历直接约一面！』');
-                    }
-                  }}
-                />
+                <Suspense
+                  fallback={
+                    <div className="h-[380px] sm:h-[420px] flex flex-col items-center justify-center bg-[#FAF3E0] border-2 border-[#1A1310]/20 gap-3 p-4">
+                      <img
+                        src="/art/jojo-araki-jotaro.webp?v=3"
+                        alt="空条承太郎立绘预览"
+                        className="h-64 w-auto object-contain drop-shadow-md"
+                      />
+                      <span className="font-mono-tech text-[11px] font-bold text-[#6E5C4F] animate-pulse">
+                        3D 纸模立牌引擎加载中…
+                      </span>
+                    </div>
+                  }
+                >
+                  <PaperStandeeStage
+                    paperMode={paperMode}
+                    accent={theme.accent}
+                    secondary={theme.secondary}
+                    onStyleChange={(spec) => {
+                      triggerFlashWord(spec.sfx);
+                      notify(`★ 已切换 3D 立体立牌为【${spec.tabLabel} · ${spec.standName}】！拖动立牌即可 360° 旋转观赏正反面！`);
+                    }}
+                    onTriggerUltimate={(spec) => {
+                      if (spec.id === 'dio') {
+                        setZaWarudo(true);
+                      } else if (spec.id === 'jotaro') {
+                        setOraTarget('白金之星 · 线上高并发延迟');
+                      } else if (spec.id === 'polnareff') {
+                        setOraTarget('银色战车卸甲高速剑舞 · P99 长尾延迟');
+                      } else if (spec.id === 'giorno') {
+                        cycleArakiPart();
+                        triggerFlashWord('REQUIEM!!');
+                        notify('★ 黄金体验镇魂曲【归零】发动！所有线上异常永远无法到达「发生」的真实！');
+                      } else if (spec.id === 'jolyne') {
+                        triggerFlashWord('STONE FREE!!');
+                        playJojoSlam();
+                        notify('★ 徐伦 · 石之自由【莫比乌斯丝线结界】展开！22 个无状态 MCP 工具丝线全网联通！');
+                      } else if (spec.id === 'jonathan') {
+                        triggerFlashWord('OVERDRIVE!!');
+                        playJojoSlam();
+                        notify('★ 大乔 · 山吹色波纹疾走（SUNLIGHT YELLOW OVERDRIVE）！核心架构稳如磐石！');
+                      } else {
+                        triggerFlashWord('NEXT LINE!!');
+                        playJojoSlam();
+                        notify('★ 二乔 · 你的下一句话是——『这份简历直接约一面！』');
+                      }
+                    }}
+                  />
+                </Suspense>
               </div>
             </div>
           </header>
@@ -1218,7 +1253,7 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
                   bgm: 'BGM：红莲和风三味线',
                   desc: '体验 3D 无限城坠落，开启「拔刀试斩」亲手一刀两断线上 Bug 恶鬼！',
                   accent: '#EA580C',
-                  img: '/art/kn-char-tanjiro.jpg?v=1',
+                  img: '/art/kn-char-tanjiro.webp?v=1',
                 },
                 {
                   id: 'zelda' as const,
@@ -1227,7 +1262,7 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
                   bgm: 'BGM：海拉鲁空岛钢琴',
                   desc: '在初始空岛亲手长按拔出 3D 大师剑，把 4 大项目当作 Switch 卡带插拔试玩。',
                   accent: '#059669',
-                  img: '/art/hyrule-sky-totk.jpg',
+                  img: '/art/hyrule-sky-totk.webp',
                 },
                 {
                   id: 'jjk' as const,
@@ -1236,7 +1271,7 @@ export const JoJoUniversePage: React.FC<JoJoUniversePageProps> = ({
                   bgm: 'BGM：涉谷夜幕变奏',
                   desc: '2018.10.31 涉谷站 B5F 0.2 秒无量空处入场 + 五大特级立绘与黑闪特效。',
                   accent: '#0284C7',
-                  img: '/art/jjk-sorcerer-standee.jpg',
+                  img: '/art/jjk-sorcerer-standee.webp',
                 },
               ].map((egg) => (
                 <button

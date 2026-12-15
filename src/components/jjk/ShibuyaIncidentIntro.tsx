@@ -140,7 +140,7 @@ export const ShibuyaIncidentIntro: React.FC<ShibuyaIncidentIntroProps> = ({ onCo
             <div
               className="absolute inset-0 bg-cover bg-center opacity-22"
               style={{
-                backgroundImage: "url('/art/jjk-bg-shibuya.jpg')",
+                backgroundImage: "url('/art/jjk-bg-shibuya.webp')",
                 filter: 'grayscale(0.55) contrast(1.35)',
               }}
             />
@@ -202,7 +202,7 @@ export const ShibuyaIncidentIntro: React.FC<ShibuyaIncidentIntroProps> = ({ onCo
               className="relative w-full h-56 sm:h-80 overflow-hidden border-y-2 border-[#38BDF8] shadow-[0_0_90px_rgba(56,189,248,0.65)]"
             >
               <motion.img
-                src="/art/jjk-six-eyes-closeup.jpg?v=1"
+                src="/art/jjk-six-eyes-closeup.webp?v=1"
                 alt="五条悟六眼觉醒"
                 initial={{ scale: 1.05 }}
                 animate={{ scale: 1.24 }}
@@ -253,7 +253,7 @@ export const ShibuyaIncidentIntro: React.FC<ShibuyaIncidentIntroProps> = ({ onCo
               transition={{ duration: 1.6, ease: 'easeOut' }}
               className="absolute inset-0 bg-cover bg-center"
               style={{
-                backgroundImage: "url('/art/domain-unlimited-void.jpg?v=1')",
+                backgroundImage: "url('/art/domain-unlimited-void.webp?v=1')",
                 filter: 'contrast(1.18) saturate(1.22)',
               }}
             />

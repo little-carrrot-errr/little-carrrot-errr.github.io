@@ -85,7 +85,7 @@ export const HyruleOpeningCinematic: React.FC<HyruleOpeningCinematicProps> = ({
                 : { duration: 18, repeat: Infinity, ease: 'easeInOut' }
             }
             className="absolute inset-0 bg-cover bg-center"
-            style={{ backgroundImage: "url('/art/hyrule-sky-totk.jpg')" }}
+            style={{ backgroundImage: "url('/art/hyrule-sky-totk.webp')" }}
           />
 
           {/* 电影宽银幕上下柔暗渐变 */}

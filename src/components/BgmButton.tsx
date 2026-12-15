@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FolderOpen, Music, Volume2, VolumeX, X } from 'lucide-react';
+import { FolderOpen, Loader2, Music, RefreshCw, Volume2, VolumeX, X } from 'lucide-react';
 import { animeBgm, BGM_TRACKS, type BgmWorldId } from '../utils/bgm';
 import { setSoundEnabled } from '../utils/sound';
 
@@ -9,15 +9,19 @@ interface BgmButtonProps {
 }
 
 /**
- * 真实原声 OST 播放控制器（无 8-bit 像素合成音）：
- * - 直接播放 public/audio/{jojo,kimetsu,zelda,jjk}.mp3 原声文件
- * - 若尚未放入原声 MP3，点击可弹出原声配置浮窗，支持一键选择电脑本地 MP3/M4A 立即试听！
+ * 真实原声 OST 播放控制器：
+ * - 按需流式加载 public/audio/{jojo,kimetsu,zelda,jjk}.mp3
+ * - 清晰区分「缓冲中」「弱网断流可重试」与「真正缺少文件」
  */
 export const BgmButton: React.FC<BgmButtonProps> = ({ world, variant = world }) => {
-  const [playing, setPlaying] = useState(() => animeBgm.isEnabled() && animeBgm.getStatus() === 'playing');
+  const [playing, setPlaying] = useState(
+    () => animeBgm.isEnabled() && animeBgm.getStatus() === 'playing'
+  );
   const [status, setStatus] = useState(() => animeBgm.getStatus());
   const [volume, setVolume] = useState(() => animeBgm.getVolume());
-  const [customName, setCustomName] = useState<string | null>(() => animeBgm.getCustomTrackName(world));
+  const [customName, setCustomName] = useState<string | null>(() =>
+    animeBgm.getCustomTrackName(world)
+  );
   const [panelOpen, setPanelOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const track = BGM_TRACKS[world];
@@ -29,7 +33,7 @@ export const BgmButton: React.FC<BgmButtonProps> = ({ world, variant = world }) 
       setStatus(st);
       setVolume(animeBgm.getVolume());
       setCustomName(animeBgm.getCustomTrackName(world));
-      if (st === 'missing') {
+      if (st === 'missing' || st === 'network-error') {
         setPanelOpen(true);
       }
     };
@@ -51,17 +55,20 @@ export const BgmButton: React.FC<BgmButtonProps> = ({ world, variant = world }) 
     e.target.value = '';
   };
 
+  const loading = status === 'loading';
+  const isActive = playing || loading;
+
   const styles: Record<typeof variant, string> = {
-    jojo: playing
+    jojo: isActive
       ? 'bg-[#0FA3B1] text-white border-2 border-[#1A1310] shadow-[3px_3px_0_#1A1310]'
       : 'bg-[#FAF5E8] hover:bg-[#FFD23F] text-[#1A1310] border-2 border-[#1A1310] shadow-[3px_3px_0_#1A1310]',
-    zelda: playing
+    zelda: isActive
       ? 'bg-[#4FE3B5]/20 border border-[#4FE3B5] text-[#4FE3B5] rounded-[3px]'
       : 'bg-black/55 hover:bg-black/80 border border-[#E2DED3]/25 text-[#E9E1D1]/80 rounded-[3px]',
-    jjk: playing
+    jjk: isActive
       ? 'bg-[#38BDF8]/20 border border-[#38BDF8] text-[#7DD3FC] rounded'
       : 'bg-white/5 hover:bg-white/15 border border-white/15 text-slate-300 rounded',
-    kimetsu: playing
+    kimetsu: isActive
       ? 'bg-[#E8C47A]/25 border border-[#E8C47A] text-[#FDE68A] rounded'
       : 'bg-black/45 hover:bg-black/70 border border-white/15 text-slate-300 rounded',
   };
@@ -83,13 +90,20 @@ export const BgmButton: React.FC<BgmButtonProps> = ({ world, variant = world }) 
           type="button"
           onClick={handleToggle}
           title={
-            playing
+            loading
+              ? `正在缓冲原声：${displayTitle}（点击可取消）`
+              : playing
               ? `暂停原声：${displayTitle}`
-              : `播放原声：${displayTitle}（放至 public/audio/${track.fileName} 即可自动加载）`
+              : `播放原声：${displayTitle}`
           }
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${styles[variant]}`}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${styles[variant]}`}
         >
-          {playing ? (
+          {loading ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+              <span>缓冲中…</span>
+            </>
+          ) : playing ? (
             <>
               <Volume2 className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden xl:inline max-w-[130px] truncate">{displayTitle}</span>
@@ -137,10 +151,29 @@ export const BgmButton: React.FC<BgmButtonProps> = ({ world, variant = world }) 
               </button>
             </div>
 
+            {status === 'network-error' && (
+              <div className="p-2.5 rounded-lg bg-sky-500/15 border border-sky-400/35 text-[11px] text-sky-100 leading-relaxed space-y-2">
+                <div>
+                  跨境网络波动导致原声音频暂时缓冲中断（文件本身存在，并非丢失）。
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    animeBgm.retry();
+                    setPanelOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-[11px] cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>重新缓冲播放</span>
+                </button>
+              </div>
+            )}
+
             {status === 'missing' && !customName && (
               <div className="p-2.5 rounded-lg bg-amber-500/12 border border-amber-400/35 text-[11px] text-amber-100 leading-relaxed">
                 未检测到默认原声文件 <code className="text-amber-300">public/audio/{track.fileName}</code>。
-                你可以直接点击下方选本地 MP3 试听，或把原曲放进 <code className="text-amber-300">public/audio/</code> 目录即可永久生效！
+                你可以直接点击下方选本地 MP3 试听！
               </div>
             )}
 
@@ -150,7 +183,11 @@ export const BgmButton: React.FC<BgmButtonProps> = ({ world, variant = world }) 
               className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors cursor-pointer"
             >
               <FolderOpen className="w-3.5 h-3.5" />
-              <span>{customName ? `更换本地原声（当前：${customName}）` : '选择本地原声 MP3 / M4A 立即播放'}</span>
+              <span>
+                {customName
+                  ? `更换本地原声（当前：${customName}）`
+                  : '选择本地原声 MP3 / M4A 立即播放'}
+              </span>
             </button>
 
             <div className="space-y-1">
@@ -169,11 +206,8 @@ export const BgmButton: React.FC<BgmButtonProps> = ({ world, variant = world }) 
               />
             </div>
 
-            <div className="pt-2 border-t border-white/10 text-[10px] text-slate-400 leading-relaxed">
-              永久部署方式：将你准备好的原声文件按以下命名放入 <code className="text-slate-200">public/audio/</code> 即可自动匹配：
-              <div className="font-mono-tech text-slate-300 mt-1">
-                jojo.mp3 · kimetsu.mp3 · zelda.mp3 · jjk.mp3
-              </div>
+            <div className="text-[10px] text-slate-400 leading-relaxed border-t border-white/10 pt-2">
+              已启用按需流式加载（不拖慢首屏）。若弱网加载较慢，可随时点击重连或选择本地音频试听。
             </div>
           </div>
         </>

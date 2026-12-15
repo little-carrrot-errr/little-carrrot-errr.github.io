@@ -41,7 +41,7 @@ const PERSONAS: Record<
   zelda: {
     name: '云端贤者 · AI 分身',
     role: '海拉鲁架构 RAG 知识库',
-    avatar: '/art/goddess-statue.jpg',
+    avatar: '/art/goddess-statue.webp',
     accent: '#4FE3B5',
     bg: '#0E1917',
     greeting: '旅人啊，我是王卓航的 AI 简历分身。你可以向我自由提问他的多云沙箱、MCP、RAG、ATP 测试平台或 20 万 DAU 后端经历！',
@@ -51,7 +51,7 @@ const PERSONAS: Record<
   jojo: {
     name: '替身使者 · AI 分身',
     role: 'CLOUD REQUIEM RAG',
-    avatar: '/art/jojo-araki-jotaro.jpg?v=3',
+    avatar: '/art/jojo-araki-jotaro.webp?v=3',
     accent: '#FFD23F',
     bg: '#180B26',
     greeting: 'やれやれだぜ……想知道王卓航怎么把 AI Agent、MCP 和高并发后端做到三地零 P0？直接发问吧！',
@@ -61,7 +61,7 @@ const PERSONAS: Record<
   jjk: {
     name: '五条悟 · 六眼 AI 分身',
     role: '特级咒术架构 RAG',
-    avatar: '/art/jjk-sorcerer-standee.jpg',
+    avatar: '/art/jjk-sorcerer-standee.webp',
     accent: '#38BDF8',
     bg: '#090C18',
     greeting: '哟～我是六眼视角下的王卓航 AI 简历分身。想拆解他的哪项特级工程术式（沙箱 / 网关 / MCP / RAG / ATP）？尽管问！',
@@ -71,7 +71,7 @@ const PERSONAS: Record<
   kimetsu: {
     name: '炼狱杏寿郎 · 炎柱分身',
     role: '全集中架构 RAG 书卷',
-    avatar: '/art/kn-char-rengoku.jpg?v=1',
+    avatar: '/art/kn-char-rengoku.webp?v=1',
     accent: '#F97316',
     bg: '#170E18',
     greeting: '唔姆！欢迎来到鬼杀队档案室！关于王卓航的任何项目经历、技术难点与荣誉战绩，尽管热血地向我提问吧！',

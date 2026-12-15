@@ -92,7 +92,7 @@ export const HyruleBackground: React.FC<HyruleBackgroundProps> = ({
         className={`absolute inset-0 bg-cover bg-center bg-no-repeat transition-opacity duration-1000 scale-[1.03] ${
           era === 'totk' ? 'opacity-100' : 'opacity-0'
         }`}
-        style={{ backgroundImage: "url('/art/hyrule-sky-totk.jpg')" }}
+        style={{ backgroundImage: "url('/art/hyrule-sky-totk.webp')" }}
       />
 
       {/* 旷野之息 · 海拉鲁平原与希卡之塔暮空全景 */}
@@ -100,7 +100,7 @@ export const HyruleBackground: React.FC<HyruleBackgroundProps> = ({
         className={`absolute inset-0 bg-cover bg-center bg-no-repeat transition-opacity duration-1000 scale-[1.03] ${
           era === 'botw' ? 'opacity-100' : 'opacity-0'
         }`}
-        style={{ backgroundImage: "url('/art/hyrule-wild-botw.jpg')" }}
+        style={{ backgroundImage: "url('/art/hyrule-wild-botw.webp')" }}
       />
 
       {/* 大气层次遮罩：保留上部明亮通透的赛璐璐天空感，同时确保文字高可读性 */}

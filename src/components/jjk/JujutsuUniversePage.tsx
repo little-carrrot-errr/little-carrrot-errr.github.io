@@ -67,7 +67,7 @@ const JJK_CHARACTERS: JjkCharSpec[] = [
     title: '现代最强特级咒术师',
     gradeStamp: '特級',
     talisman: '無下限呪術・六眼',
-    image: '/art/jjk-sorcerer-standee.jpg',
+    image: '/art/jjk-sorcerer-standee.webp',
     domainName: '无量空处',
     domainVfx: 'jjk_void',
     accent: '#38BDF8',
@@ -81,7 +81,7 @@ const JJK_CHARACTERS: JjkCharSpec[] = [
     title: '史上最强诅咒之王',
     gradeStamp: '呪王',
     talisman: '御廚子・解與捌',
-    image: '/art/jjk-char-sukuna.jpg?v=1',
+    image: '/art/jjk-char-sukuna.webp?v=1',
     domainName: '伏魔御厨子',
     domainVfx: 'jjk_shrine',
     accent: '#FF1E42',
@@ -95,7 +95,7 @@ const JJK_CHARACTERS: JjkCharSpec[] = [
     title: '赌徒特级战力 · 4分11秒不死身',
     gradeStamp: '大當',
     talisman: '私鉄純愛列車・確変',
-    image: '/art/jjk-char-hakari.jpg?v=3',
+    image: '/art/jjk-char-hakari.webp?v=3',
     domainName: '坐杀搏徒',
     domainVfx: 'jjk_hakari',
     accent: '#10B981',
@@ -109,7 +109,7 @@ const JJK_CHARACTERS: JjkCharSpec[] = [
     title: '十种影法术继承者',
     gradeStamp: '十影',
     talisman: '八握剣・魔虚羅調伏',
-    image: '/art/jjk-char-megumi.jpg?v=1',
+    image: '/art/jjk-char-megumi.webp?v=1',
     domainName: '嵌合暗翳庭',
     domainVfx: 'jjk_shadow',
     accent: '#2DD4BF',
@@ -123,7 +123,7 @@ const JJK_CHARACTERS: JjkCharSpec[] = [
     title: '纯爱特级 · 模倣术式',
     gradeStamp: '純愛',
     talisman: '祈本里香・無限剣林',
-    image: '/art/jjk-char-yuta.jpg?v=1',
+    image: '/art/jjk-char-yuta.webp?v=1',
     domainName: '真赝相爱',
     domainVfx: 'jjk_love',
     accent: '#A855F7',
@@ -424,7 +424,7 @@ export const JujutsuUniversePage: React.FC<JujutsuUniversePageProps> = ({
         <div
           className="absolute inset-0 bg-cover bg-center scale-[1.03] transition-all duration-1000"
           style={{
-            backgroundImage: "url('/art/jjk-bg-shibuya.jpg')",
+            backgroundImage: "url('/art/jjk-bg-shibuya.webp')",
             filter:
               activeDomainTheme === 'sukuna'
                 ? 'hue-rotate(-145deg) saturate(1.75) brightness(0.55) contrast(1.18)'

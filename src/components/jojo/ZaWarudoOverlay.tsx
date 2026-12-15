@@ -125,7 +125,7 @@ export const ZaWarudoOverlay: React.FC<ZaWarudoOverlayProps> = ({
             className="pointer-events-none hidden md:block fixed right-6 bottom-12 w-56 lg:w-64 p-1.5 bg-[#FAF5E8] border-[4px] border-[#120D0A] shadow-[10px_10px_0_#FFD23F]"
           >
             <img
-              src="/art/jojo-araki-dio.jpg?v=3"
+              src="/art/jojo-araki-dio.webp?v=3"
               alt="DIO 时停立绘"
               className="w-full aspect-[3/4] object-cover object-top"
             />

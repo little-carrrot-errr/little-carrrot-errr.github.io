@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -13,31 +13,90 @@ import {
   Sword,
 } from 'lucide-react';
 import { DRAGON_QUOTES, FuseResult, KOROKS, PROFILE, PROJECTS } from './data/profile';
-import { DimensionPortal } from './components/DimensionPortal';
-import { JoJoUniversePage } from './components/jojo/JoJoUniversePage';
-import { JujutsuUniversePage, UniverseId } from './components/jjk/JujutsuUniversePage';
-import { KimetsuUniversePage } from './components/kimetsu/KimetsuUniversePage';
-import { HyruleBackground } from './components/HyruleBackground';
-import { FusedCursorMode, MasterSwordCursor } from './components/MasterSwordCursor';
-import { HyruleOpeningCinematic } from './components/HyruleOpeningCinematic';
-import { BloodMoonOverlay } from './components/BloodMoonOverlay';
-import { ZonaiAbilityId, ZonaiAbilityWheel } from './components/ZonaiAbilityWheel';
-import { ZonaiAbilityEffects } from './components/ZonaiAbilityEffects';
-import { SageInterviewModal } from './components/SageInterviewModal';
-import { HyruleEra, ThreeHyruleHero } from './components/ThreeHyruleHero';
-import { HyruleHud } from './components/HyruleHud';
-import { SwitchShowcase } from './components/SwitchShowcase';
-import { InventoryFuseLab } from './components/InventoryFuseLab';
-import { HerosPathTimeline } from './components/HerosPathTimeline';
-import { GoddessStatue } from './components/GoddessStatue';
-import { BlogSection } from './components/BlogSection';
-import { KorokSpot } from './components/KorokSpot';
-import { QuickResumeView } from './components/QuickResumeView';
-import { AgentCloneChat } from './components/AgentCloneChat';
+import type { UniverseId } from './components/jjk/JujutsuUniversePage';
+import type { FusedCursorMode } from './components/MasterSwordCursor';
+import type { ZonaiAbilityId } from './components/ZonaiAbilityWheel';
+import type { HyruleEra } from './components/ThreeHyruleHero';
 import { WorldErrorBoundary } from './components/WorldErrorBoundary';
 import { BgmButton } from './components/BgmButton';
 import { animeBgm } from './utils/bgm';
 import { playShrineDiscover, playTabSwitch } from './utils/sound';
+
+// 按次元与功能模块动态分包：首屏仅加载默认 JOJO 主页，点击对应入口再按需拉取其他世界与 3D 引擎
+const JoJoUniversePage = lazy(() =>
+  import('./components/jojo/JoJoUniversePage').then((m) => ({ default: m.JoJoUniversePage }))
+);
+const QuickResumeView = lazy(() =>
+  import('./components/QuickResumeView').then((m) => ({ default: m.QuickResumeView }))
+);
+const DimensionPortal = lazy(() =>
+  import('./components/DimensionPortal').then((m) => ({ default: m.DimensionPortal }))
+);
+const JujutsuUniversePage = lazy(() =>
+  import('./components/jjk/JujutsuUniversePage').then((m) => ({ default: m.JujutsuUniversePage }))
+);
+const KimetsuUniversePage = lazy(() =>
+  import('./components/kimetsu/KimetsuUniversePage').then((m) => ({ default: m.KimetsuUniversePage }))
+);
+const HyruleBackground = lazy(() =>
+  import('./components/HyruleBackground').then((m) => ({ default: m.HyruleBackground }))
+);
+const MasterSwordCursor = lazy(() =>
+  import('./components/MasterSwordCursor').then((m) => ({ default: m.MasterSwordCursor }))
+);
+const HyruleOpeningCinematic = lazy(() =>
+  import('./components/HyruleOpeningCinematic').then((m) => ({ default: m.HyruleOpeningCinematic }))
+);
+const BloodMoonOverlay = lazy(() =>
+  import('./components/BloodMoonOverlay').then((m) => ({ default: m.BloodMoonOverlay }))
+);
+const ZonaiAbilityWheel = lazy(() =>
+  import('./components/ZonaiAbilityWheel').then((m) => ({ default: m.ZonaiAbilityWheel }))
+);
+const ZonaiAbilityEffects = lazy(() =>
+  import('./components/ZonaiAbilityEffects').then((m) => ({ default: m.ZonaiAbilityEffects }))
+);
+const SageInterviewModal = lazy(() =>
+  import('./components/SageInterviewModal').then((m) => ({ default: m.SageInterviewModal }))
+);
+const ThreeHyruleHero = lazy(() =>
+  import('./components/ThreeHyruleHero').then((m) => ({ default: m.ThreeHyruleHero }))
+);
+const HyruleHud = lazy(() =>
+  import('./components/HyruleHud').then((m) => ({ default: m.HyruleHud }))
+);
+const SwitchShowcase = lazy(() =>
+  import('./components/SwitchShowcase').then((m) => ({ default: m.SwitchShowcase }))
+);
+const InventoryFuseLab = lazy(() =>
+  import('./components/InventoryFuseLab').then((m) => ({ default: m.InventoryFuseLab }))
+);
+const HerosPathTimeline = lazy(() =>
+  import('./components/HerosPathTimeline').then((m) => ({ default: m.HerosPathTimeline }))
+);
+const GoddessStatue = lazy(() =>
+  import('./components/GoddessStatue').then((m) => ({ default: m.GoddessStatue }))
+);
+const BlogSection = lazy(() =>
+  import('./components/BlogSection').then((m) => ({ default: m.BlogSection }))
+);
+const KorokSpot = lazy(() =>
+  import('./components/KorokSpot').then((m) => ({ default: m.KorokSpot }))
+);
+const AgentCloneChat = lazy(() =>
+  import('./components/AgentCloneChat').then((m) => ({ default: m.AgentCloneChat }))
+);
+
+const WorldLoadingFallback = ({ label = '正在展开次元画卷…' }: { label?: string }) => (
+  <div className="min-h-screen flex flex-col items-center justify-center bg-[#F4ECD8] text-[#1A1310] gap-3 px-6">
+    <div className="w-10 h-10 bg-[#FFD23F] border-2 border-[#1A1310] shadow-[4px_4px_0_#E62958] flex items-center justify-center font-jojo text-xl font-black animate-pulse">
+      W
+    </div>
+    <div className="text-xs font-mono-tech font-bold tracking-widest uppercase text-[#5C4B40]">
+      {label}
+    </div>
+  </div>
+);
 
 const TOTAL_ACHIEVEMENTS = 7;
 
@@ -498,7 +557,7 @@ export function App() {
     </AnimatePresence>
   );
 
-  // 0) 旗舰专业技术简历（默认专业精读版 + 可选便签墙模式）
+  // 0) 旗舰专业技术简历（默认便签墙 + 可选极简精读版）
   if (minimalMode) {
     return (
       <>
@@ -507,10 +566,12 @@ export function App() {
           worldName="专业技术简历"
           onResetToPortal={() => navigateTo('jojo')}
         >
-          <QuickResumeView
-            onBackToMain={() => navigateTo('jojo')}
-            onSwitchUniverse={(target) => navigateTo(target, target !== 'jojo')}
-          />
+          <Suspense fallback={<WorldLoadingFallback label="正在加载专业简历…" />}>
+            <QuickResumeView
+              onBackToMain={() => navigateTo('jojo')}
+              onSwitchUniverse={(target) => navigateTo(target, target !== 'jojo')}
+            />
+          </Suspense>
         </WorldErrorBoundary>
       </>
     );
@@ -521,10 +582,12 @@ export function App() {
     return (
       <>
         {transitionCurtain}
-        <DimensionPortal
-          onSelectUniverse={(target) => navigateTo(target, target !== 'jojo')}
-          onSelectMinimal={() => navigateTo('resume')}
-        />
+        <Suspense fallback={<WorldLoadingFallback label="正在开启五界传送门…" />}>
+          <DimensionPortal
+            onSelectUniverse={(target) => navigateTo(target, target !== 'jojo')}
+            onSelectMinimal={() => navigateTo('resume')}
+          />
+        </Suspense>
       </>
     );
   }
@@ -538,11 +601,13 @@ export function App() {
           worldName="JOJO 纸立绘主主页"
           onResetToPortal={() => navigateTo('resume')}
         >
-          <JoJoUniversePage
-            autoPlayIntro={autoPlayIntroMap.jojo ?? false}
-            onSwitchUniverse={(target) => navigateTo(target, target !== 'portal' && target !== 'jojo')}
-            onSwitchToMinimal={() => navigateTo('resume')}
-          />
+          <Suspense fallback={<WorldLoadingFallback label="正在加载 JOJO 主主页…" />}>
+            <JoJoUniversePage
+              autoPlayIntro={autoPlayIntroMap.jojo ?? false}
+              onSwitchUniverse={(target) => navigateTo(target, target !== 'portal' && target !== 'jojo')}
+              onSwitchToMinimal={() => navigateTo('resume')}
+            />
+          </Suspense>
         </WorldErrorBoundary>
       </>
     );
@@ -557,11 +622,13 @@ export function App() {
           worldName="咒术回战 · 涉谷彩蛋"
           onResetToPortal={() => navigateTo('jojo')}
         >
-          <JujutsuUniversePage
-            autoPlayIntro={autoPlayIntroMap.jjk ?? false}
-            onSwitchUniverse={handleSwitchUniverse}
-            onSwitchToMinimal={() => navigateTo('resume')}
-          />
+          <Suspense fallback={<WorldLoadingFallback label="正在展开涉谷领域…" />}>
+            <JujutsuUniversePage
+              autoPlayIntro={autoPlayIntroMap.jjk ?? false}
+              onSwitchUniverse={handleSwitchUniverse}
+              onSwitchToMinimal={() => navigateTo('resume')}
+            />
+          </Suspense>
         </WorldErrorBoundary>
       </>
     );
@@ -576,11 +643,13 @@ export function App() {
           worldName="鬼灭之刃 · 无限城彩蛋"
           onResetToPortal={() => navigateTo('jojo')}
         >
-          <KimetsuUniversePage
-            autoPlayIntro={autoPlayIntroMap.kimetsu ?? false}
-            onSwitchUniverse={handleSwitchUniverse}
-            onSwitchToMinimal={() => navigateTo('resume')}
-          />
+          <Suspense fallback={<WorldLoadingFallback label="正在坠入无限城…" />}>
+            <KimetsuUniversePage
+              autoPlayIntro={autoPlayIntroMap.kimetsu ?? false}
+              onSwitchUniverse={handleSwitchUniverse}
+              onSwitchToMinimal={() => navigateTo('resume')}
+            />
+          </Suspense>
         </WorldErrorBoundary>
       </>
     );
@@ -592,6 +661,7 @@ export function App() {
       onResetToPortal={() => navigateTo('jojo')}
     >
     {transitionCurtain}
+    <Suspense fallback={<WorldLoadingFallback label="正在传送至海拉鲁初始空岛…" />}>
     <div
       data-era={era}
       data-ultrahand={ultrahandOn ? 'true' : 'false'}
@@ -1039,6 +1109,7 @@ export function App() {
         )}
       </AnimatePresence>
     </div>
+    </Suspense>
     </WorldErrorBoundary>
   );
 }

@@ -33,7 +33,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: 'Rex 终端远程操控原理解析',
     summary:
       '拆解手机远程操控本机终端的完整网络链路：从 NAT 穿透、WireGuard 加密隧道到 Tailscale 控制面与 tsnet 嵌入式节点，用交互图解讲清无公网 IP 下的毫秒级 P2P 直连。',
-    cover: '/blog/covers/rex-remote-networking.jpg',
+    cover: '/blog/covers/rex-remote-networking.webp',
     fallbackGradient:
       'linear-gradient(135deg, #bae6fd 0%, #e0f2fe 45%, #fef3c7 82%, #fce7f3 100%)',
     url: '/blog/rex-remote-networking.html',
@@ -48,7 +48,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: '大模型图解入门：给后端工程师的原理指南',
     summary:
       '从文本分词、Embedding 查表、RoPE 位置编码与自注意力，到 KV Cache 显存估算、SFT、工具调用、Agent 轨迹与 GRPO 强化学习，18 章内置可交互演示，以 Llama 3 8B 真实维度讲透大模型。',
-    cover: '/blog/covers/llm-visual-guide.jpg',
+    cover: '/blog/covers/llm-visual-guide.webp',
     fallbackGradient:
       'linear-gradient(135deg, #cffafe 0%, #e0f2fe 45%, #fef9c3 80%, #fce7f3 100%)',
     url: '/blog/llm-visual-guide.html',

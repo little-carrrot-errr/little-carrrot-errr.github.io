@@ -126,7 +126,7 @@ export const OraRushOverlay: React.FC<OraRushOverlayProps> = ({
             className="pointer-events-none hidden md:block fixed left-6 bottom-10 w-56 lg:w-64 p-1.5 bg-[#FAF5E8] border-[4px] border-[#120D0A] shadow-[10px_10px_0_#FF1E6E]"
           >
             <img
-              src="/art/jojo-araki-jotaro.jpg?v=3"
+              src="/art/jojo-araki-jotaro.webp?v=3"
               alt="星尘斗士欧拉立绘"
               className="w-full aspect-[3/4] object-cover object-top"
             />

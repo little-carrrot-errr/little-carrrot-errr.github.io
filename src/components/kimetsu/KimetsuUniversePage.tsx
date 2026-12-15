@@ -59,7 +59,7 @@ const KIMETSU_CHARACTERS: KimetsuCharSpec[] = [
     shortName: '炭治郎',
     name: '灶门炭治郎 · 火之神神乐',
     rank: '日之呼吸继承者',
-    image: '/art/kn-char-tanjiro.jpg?v=1',
+    image: '/art/kn-char-tanjiro.webp?v=1',
     verticalCalligraphy: 'ヒノカミ神楽',
     hanko: '日',
     breathingName: '火之神神乐·日晕之龙',
@@ -73,7 +73,7 @@ const KIMETSU_CHARACTERS: KimetsuCharSpec[] = [
     shortName: '炼狱杏寿郎',
     name: '炼狱杏寿郎 · 炎柱',
     rank: '鬼杀队 炎柱',
-    image: '/art/kn-char-rengoku.jpg?v=1',
+    image: '/art/kn-char-rengoku.webp?v=1',
     verticalCalligraphy: '心を燃やせ',
     hanko: '炎',
     breathingName: '炎之呼吸·玖之型炼狱',
@@ -87,7 +87,7 @@ const KIMETSU_CHARACTERS: KimetsuCharSpec[] = [
     shortName: '富冈义勇',
     name: '富冈义勇 · 水柱',
     rank: '鬼杀队 水柱',
-    image: '/art/kn-char-giyu.jpg?v=1',
+    image: '/art/kn-char-giyu.webp?v=1',
     verticalCalligraphy: '生殺与奪',
     hanko: '水',
     breathingName: '水之呼吸·拾壹之型凪',
@@ -101,7 +101,7 @@ const KIMETSU_CHARACTERS: KimetsuCharSpec[] = [
     shortName: '我妻善逸',
     name: '我妻善逸 · 雷之呼吸',
     rank: '雷之呼吸极速剑士',
-    image: '/art/kn-char-zenitsu.jpg?v=1',
+    image: '/art/kn-char-zenitsu.webp?v=1',
     verticalCalligraphy: '霹靂一閃',
     hanko: '雷',
     breathingName: '雷之呼吸·霹雳一闪神速',
@@ -115,7 +115,7 @@ const KIMETSU_CHARACTERS: KimetsuCharSpec[] = [
     shortName: '蝴蝶忍',
     name: '蝴蝶忍 · 虫柱',
     rank: '鬼杀队 虫柱',
-    image: '/art/kn-char-shinobu.jpg?v=1',
+    image: '/art/kn-char-shinobu.webp?v=1',
     verticalCalligraphy: '蝶ノ舞戯れ',
     hanko: '蟲',
     breathingName: '虫之呼吸·蝶之舞戏弄',
@@ -341,7 +341,7 @@ export const KimetsuUniversePage: React.FC<KimetsuUniversePageProps> = ({
         <div
           className="absolute inset-0 bg-cover bg-center scale-[1.03] transition-all duration-1000"
           style={{
-            backgroundImage: "url('/art/kn-bg-wisteria.jpg')",
+            backgroundImage: "url('/art/kn-bg-wisteria.webp')",
             filter: hinokamiMode
               ? 'sepia(0.35) hue-rotate(-35deg) saturate(1.3) brightness(0.5)'
               : 'brightness(0.48)',

@@ -66,7 +66,7 @@ export const GoddessStatue: React.FC<GoddessStatueProps> = ({
               title="点击向海利亚女神祈祷恢复心之容器"
             >
               <img
-                src="/art/goddess-statue.jpg"
+                src="/art/goddess-statue.webp"
                 alt="海利亚女神像"
                 className={`w-full aspect-[3/4] object-cover transition-all duration-700 ${
                   prayed

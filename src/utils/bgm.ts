@@ -1,7 +1,7 @@
-// 真实原声音频 BGM 播放引擎（彻底告别 8-bit 像素电子合成音！）
+// 真实原声音频 BGM 播放引擎（流式按需加载 + 真实缓冲/重试状态，杜绝弱网误报缺文件）
 // - 优先播放 public/audio/{jojo,kimetsu,zelda,jjk}.mp3 原声曲目
-// - 支持通过网页按钮直接选择本地 MP3/M4A/WAV 文件即时试听（无需重启）
-// - 切世界自动 0.45s 平滑音量淡入淡出，切入专业简历自动静音暂停
+// - 默认 preload="none"，不抢占首屏图片与 JS 带宽；点击播放才流式拉取
+// - 区分 loading（缓冲中）/ network-error（弱网超时可重试）/ missing（真正 404 缺文件）
 
 export type BgmWorldId = 'jojo' | 'zelda' | 'jjk' | 'kimetsu' | 'none';
 
@@ -44,16 +44,17 @@ export const BGM_TRACKS: Record<Exclude<BgmWorldId, 'none'>, BgmTrackMeta> = {
   },
 };
 
-type PlayStatus = 'idle' | 'playing' | 'missing';
+export type BgmPlayStatus = 'idle' | 'loading' | 'playing' | 'network-error' | 'missing';
 
 class RealOstBgmEngine {
   private audioEl: HTMLAudioElement | null = null;
   private enabled = false;
   private volume = 0.55;
   private currentWorld: BgmWorldId = 'none';
-  private status: PlayStatus = 'idle';
+  private status: BgmPlayStatus = 'idle';
   private customUrls: Partial<Record<Exclude<BgmWorldId, 'none'>, { url: string; name: string }>> = {};
   private fadeTimer: number | null = null;
+  private loadSeq = 0;
   private listeners = new Set<() => void>();
 
   public subscribe(fn: () => void) {
@@ -71,7 +72,7 @@ class RealOstBgmEngine {
     return this.enabled;
   }
 
-  public getStatus(): PlayStatus {
+  public getStatus(): BgmPlayStatus {
     return this.status;
   }
 
@@ -83,20 +84,65 @@ class RealOstBgmEngine {
     return this.customUrls[world]?.name ?? null;
   }
 
+  /** 判断音频失败是真正 404 缺少文件，还是海外跨境弱网/断流导致 */
+  private async classifyFailure(src: string, seq: number) {
+    if (src.startsWith('blob:')) {
+      if (seq === this.loadSeq) {
+        this.status = 'network-error';
+        this.enabled = false;
+        this.emit();
+      }
+      return;
+    }
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(src, { method: 'HEAD', signal: controller.signal });
+      window.clearTimeout(timer);
+      if (seq !== this.loadSeq) return;
+      if (res.status === 404) {
+        this.status = 'missing';
+      } else {
+        this.status = 'network-error';
+      }
+    } catch {
+      if (seq !== this.loadSeq) return;
+      this.status = 'network-error';
+    }
+    this.enabled = false;
+    this.emit();
+  }
+
   private getAudioElement(): HTMLAudioElement | null {
     if (typeof window === 'undefined') return null;
     if (!this.audioEl) {
       const el = new Audio();
       el.loop = true;
-      el.preload = 'auto';
+      el.preload = 'none';
       el.volume = 0;
-      el.addEventListener('error', () => {
-        if (this.enabled && this.currentWorld !== 'none') {
-          this.status = 'missing';
-          this.enabled = false;
+
+      el.addEventListener('waiting', () => {
+        if (this.enabled && this.currentWorld !== 'none' && this.status === 'playing') {
+          this.status = 'loading';
           this.emit();
         }
       });
+
+      el.addEventListener('playing', () => {
+        if (this.enabled && this.currentWorld !== 'none') {
+          this.status = 'playing';
+          this.fadeVolume(this.volume, 420);
+          this.emit();
+        }
+      });
+
+      el.addEventListener('error', () => {
+        if (!this.enabled || this.currentWorld === 'none') return;
+        const seq = this.loadSeq;
+        const src = this.customUrls[this.currentWorld]?.url ?? BGM_TRACKS[this.currentWorld].filePath;
+        void this.classifyFailure(src, seq);
+      });
+
       this.audioEl = el;
     }
     return this.audioEl;
@@ -150,30 +196,47 @@ class RealOstBgmEngine {
   private loadAndPlay(world: Exclude<BgmWorldId, 'none'>) {
     const el = this.getAudioElement();
     if (!el) return;
+    const seq = ++this.loadSeq;
     const src = this.customUrls[world]?.url ?? BGM_TRACKS[world].filePath;
 
+    this.status = 'loading';
+    this.emit();
+
     const startPlayback = () => {
-      el.src = src;
+      if (seq !== this.loadSeq) return;
+      const currentAttr = el.getAttribute('data-track-src');
+      if (currentAttr !== src) {
+        el.src = src;
+        el.setAttribute('data-track-src', src);
+      }
       el.volume = 0;
       const playPromise = el.play();
       if (playPromise) {
         playPromise
           .then(() => {
+            if (seq !== this.loadSeq) return;
             this.status = 'playing';
             this.fadeVolume(this.volume, 450);
             this.emit();
           })
           .catch((err: unknown) => {
+            if (seq !== this.loadSeq) return;
             const name = err instanceof DOMException ? err.name : '';
-            this.status = name === 'NotAllowedError' ? 'idle' : 'missing';
-            this.enabled = false;
-            this.emit();
+            // 快速连点或切页引起的 AbortError 直接忽略，不误报缺文件
+            if (name === 'AbortError') return;
+            if (name === 'NotAllowedError') {
+              this.status = 'idle';
+              this.enabled = false;
+              this.emit();
+              return;
+            }
+            void this.classifyFailure(src, seq);
           });
       }
     };
 
     if (!el.paused && el.volume > 0.02) {
-      this.fadeVolume(0, 260, () => {
+      this.fadeVolume(0, 240, () => {
         el.pause();
         startPlayback();
       });
@@ -182,37 +245,51 @@ class RealOstBgmEngine {
     }
   }
 
+  public retry() {
+    if (this.currentWorld === 'none') return;
+    if (this.audioEl) {
+      this.audioEl.removeAttribute('data-track-src');
+    }
+    this.enabled = true;
+    this.loadAndPlay(this.currentWorld);
+  }
+
   public setWorld(world: BgmWorldId) {
     if (this.currentWorld === world) return;
     this.currentWorld = world;
     if (world === 'none') {
+      this.loadSeq += 1;
       if (this.audioEl && !this.audioEl.paused) {
         this.fadeVolume(0, 320, () => this.audioEl?.pause());
       }
-      if (this.status === 'playing') this.status = 'idle';
+      if (this.status === 'playing' || this.status === 'loading') {
+        this.status = 'idle';
+      }
       this.emit();
       return;
     }
     if (this.enabled) {
       this.loadAndPlay(world);
     } else {
-      if (this.status === 'missing') this.status = 'idle';
+      if (this.status === 'missing' || this.status === 'network-error') {
+        this.status = 'idle';
+      }
       this.emit();
     }
   }
 
   public toggle(): boolean {
     if (this.currentWorld === 'none') return false;
-    if (this.enabled && this.status === 'playing') {
+    if (this.enabled && (this.status === 'playing' || this.status === 'loading')) {
+      this.loadSeq += 1;
       this.enabled = false;
       this.status = 'idle';
-      this.fadeVolume(0, 280, () => this.audioEl?.pause());
+      this.fadeVolume(0, 260, () => this.audioEl?.pause());
       this.emit();
       return false;
     }
     this.enabled = true;
     this.loadAndPlay(this.currentWorld);
-    this.emit();
     return true;
   }
 }
