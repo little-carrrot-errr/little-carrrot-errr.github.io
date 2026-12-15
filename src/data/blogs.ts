@@ -29,6 +29,21 @@ export interface BlogPost {
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    id: 'agent-dev-handbook',
+    title: 'Agent 开发学习手册：24 章交互百科与工程 Labs',
+    summary:
+      '写给后端工程师的 AI Agent 系统指南：用可运转的交互图解讲透 Agent Loop、上下文窗口、MCP、多云沙箱隔离、TMF 多业务基座、RAG 选型与 4 个可交付 Coding 工坊。',
+    cover: '/blog/covers/agent-dev-handbook.webp',
+    fallbackGradient:
+      'linear-gradient(135deg, #bae6fd 0%, #dcfce7 45%, #fef3c7 82%, #fce7f3 100%)',
+    url: '/blog/agent-dev-handbook.html',
+    date: '2026-12-15',
+    readTime: '30 分钟',
+    category: 'Agent 架构',
+    tags: ['AI Agent', 'MCP', '上下文工程', '24章交互百科'],
+    featured: true,
+  },
+  {
     id: 'rex-remote-networking',
     title: 'Rex 终端远程操控原理解析',
     summary:
